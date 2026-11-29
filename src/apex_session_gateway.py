@@ -336,6 +336,7 @@ def run_admitted_session(
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    fact_keys: Sequence[str] = (),
 ) -> GatewayModelOutput:
     """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
 
@@ -402,5 +403,5 @@ def run_admitted_session(
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=apply_context, fact_keys=fact_keys,
     )
