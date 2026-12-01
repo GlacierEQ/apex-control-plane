@@ -40,3 +40,7 @@ htmlcov/
 .coverage
 registry/**/*.pyc
 *.bak-*
+
+# Installed MCP runtime dependencies
+node_modules/
+

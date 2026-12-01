@@ -27,6 +27,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install pinned Sequential Thinking MCP
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Compile
@@ -55,3 +61,4 @@ jobs:
           assert executed['outcome_scope'] == 'subprocess_exit_only'
           assert executed['stdout'].strip() == 'executed in process'
           PY
+

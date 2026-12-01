@@ -1,4 +1,29 @@
-# APEX Control Plane — Overhaul Note (2026-10-24)
+# APEX Control Plane — Current Execution Foundation
+
+## Standing user direction (2026-12-01)
+
+Every turn: pull current context, use the real Sequential Thinking capability,
+perform intelligent action within the user's authorization, and write the
+resulting context to the existing owning record. ALWAYS means every turn;
+`substantive work`, complexity, apparent sufficiency, and cached state are not
+exceptions. Reuse prior gains alongside the fresh read. Capture meaningful
+context proactively with its source and distinctions; do not impose a brevity
+quota or wait for a separate request to remember.
+
+The session host invokes `run_admitted_session` for the actual read/action/write
+path. Its journal must expose a live `recover` method; cached `Recovery` objects
+are data, not a substitute for that invocation. The gateway persists every
+completed response and verifies storage readback. The real Sequential Thinking
+MCP route is owned by `GlacierEQ/connector-estate/skills/sequential-thinking`;
+a label, a discovery adapter, or a prose checklist is not its execution.
+
+Carry current task authorization through necessary reversible implementation,
+verification, persistence, and integration. Source-bound plan or action-class
+authorization covers its constituent actions; do not require a new magic word
+or approval for each internal step. Preserve actual provider/account boundaries,
+source authorship, destructive-action scope, and independent result checks.
+
+## Overhaul history (2026-10-24)
 
 Update 2026-10-24: the `apex_proactive` engine was removed after its
 live-job proof test (OMP model-list scoping) returned NOT PROVEN — no

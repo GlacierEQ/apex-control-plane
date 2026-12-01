@@ -19,6 +19,8 @@ import sqlite3
 import stat
 from typing import Any
 
+from .sequential_thinking import ThinkingReceipt
+
 from .apex_session_gateway import (
     ContinuationEnvelope, GatewayDenied, MemoryProposal, SourceAssertion,
     _envelope_digest, _snapshot,
@@ -116,8 +118,8 @@ class GatewayCheckpointStore:
         if (len(parts) != 4 or any(not part.strip() for part in parts)
                 or parts[0] != self.mission_id):
             raise GatewayStoreDenied("operation mission mismatch or ambiguous key")
-        if parts[1] != "model":
-            raise GatewayStoreDenied("only a model invocation can be reserved by this store")
+        if parts[1] not in {"model", "thinking", "attempt"}:
+            raise GatewayStoreDenied("only model, thinking or attempt identities can be reserved by this store")
 
     def reserve(self, operation_key: str) -> bool:
         """Atomically insert-if-absent BEFORE the model callback."""
@@ -190,6 +192,9 @@ class GatewayCheckpointStore:
                 MemoryProposal(kind=p["kind"], source=SourceAssertion(**p["source"]))
                 for p in payload["memory_proposals"]
             )
+            thinking = payload.get("sequential_thinking")
+            if thinking is not None:
+                thinking = ThinkingReceipt(**{**thinking, "accepted_steps": tuple(thinking["accepted_steps"])})
             envelope = ContinuationEnvelope(
                 operation_key=payload["operation_key"],
                 chat_session_id=payload["chat_session_id"],
@@ -203,6 +208,7 @@ class GatewayCheckpointStore:
                 digest=payload["digest"],
                 response_author=payload["response_author"],
                 memory_authority=payload["memory_authority"],
+                sequential_thinking=thinking,
             )
             if (_snapshot(envelope) != {k: v for k, v in payload.items() if k != "digest"}
                     or envelope.response_author != "assistant"

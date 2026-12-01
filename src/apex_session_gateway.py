@@ -6,10 +6,16 @@ requires provider-backed callbacks for reservation, persistence, and readback.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
 from typing import Any, Callable, Sequence
+from uuid import uuid4
+
+from .sequential_thinking import (
+    ThinkingReceipt, ThinkingRequest, SequentialThinkingError,
+    invoke_sequential_thinking, verify_receipt,
+)
 
 @dataclass(frozen=True)
 class Recovery:
@@ -42,6 +48,7 @@ class AdmissionReceipt:
     recovery: Recovery
     application_ref: str = ""
     application: Any = None
+    sequential_thinking: ThinkingReceipt | None = None
 
 
 def execute_with_recovered_context(
@@ -54,40 +61,37 @@ def execute_with_recovered_context(
     apply_context: Callable[[Any], ContextApplication] | None,
     fact_keys: Sequence[str] = (),
 ) -> Any:
-    """Recover, apply, then execute -- all from host-supplied objects.
+    """Pull current context, apply it, then execute on every invocation.
 
-    The journal supplies recovery through a ``recover(session, mission)``
-    method, a ``recovery`` attribute, or by being a Recovery itself.
-    This replaces the deleted admission module with a local, minimal
-    equivalent; it does not resurrect that module.
+    Call the host journal's ``recover(session, mission)`` on every turn,
+    including a first turn or a turn with no historical facts. A cached Recovery
+    object or ``recovery`` attribute cannot substitute for that live read.
+    An empty result still identifies the consulted source in ``source_ref``.
     """
     # Explicitly requested fact keys must be recovered, not silently dropped.
-    # This bridge accepts already-admitted Recovery snapshots as well as hosts
-    # with a fact-key-aware journal recovery method.
+    # Reused state can be included by the journal, but cannot skip this read.
     if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
         raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
     if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    if isinstance(journal, Recovery):
-        recovery = journal
-    elif hasattr(journal, "recover"):
-        if requested_facts:
-            try:
-                recovery = journal.recover(chat_session_id, expected_mission_id,
-                                           fact_keys=requested_facts)
-            except TypeError as exc:
-                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
-        else:
-            recovery = journal.recover(chat_session_id, expected_mission_id)
-    elif hasattr(journal, "recovery"):
-        recovery = journal.recovery
+    recover = getattr(journal, "recover", None)
+    if not callable(recover):
+        raise GatewayDenied("live journal.recover callback required on every turn")
+    if requested_facts:
+        try:
+            recovery = recover(chat_session_id, expected_mission_id,
+                               fact_keys=requested_facts)
+        except TypeError as exc:
+            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
     else:
-        raise GatewayDenied("journal supplies no recoverable context")
+        recovery = recover(chat_session_id, expected_mission_id)
     if not isinstance(recovery, Recovery):
         raise GatewayDenied("recovered context must be a Recovery")
     if recovery.mission_id != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
+    if not isinstance(recovery.source_ref, str) or not recovery.source_ref.strip():
+        raise GatewayDenied("context pull must identify the consulted source, including empty results")
     if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
         raise GatewayDenied("requested fact_keys were not recovered from this mission")
     # An empty fresh mission has no historical context to apply. A recovered
@@ -129,6 +133,26 @@ def execute_with_recovered_context(
 
 class GatewayDenied(RuntimeError):
     """The host cannot certify provenance or durable continuation."""
+
+
+class GatewayThinkingUnavailable(GatewayDenied):
+    """Localized pre-action failure; the action identity remains available."""
+
+    def __init__(self, message: str, *, operation_key: str, checkpoint: Any = None):
+        super().__init__(message)
+        self.operation_key = operation_key
+        self.checkpoint = checkpoint
+        self.action_started = False
+
+
+class GatewayReconciliationRequired(GatewayDenied):
+    """This attempt did not replay an action whose reservation needs review."""
+
+    def __init__(self, message: str, *, operation_key: str, checkpoint: Any = None):
+        super().__init__(message)
+        self.operation_key = operation_key
+        self.checkpoint = checkpoint
+        self.action_started = False
 
 
 @dataclass(frozen=True)
@@ -178,16 +202,14 @@ class ContinuationEnvelope:
     # A downstream consumer must never interpret either as Operator-authored fact.
     response_author: str = "assistant"
     memory_authority: str = "SOURCE_CANDIDATE_ONLY"
+    sequential_thinking: ThinkingReceipt | None = None
 
 
 _USER_AUTHORITY_KINDS = frozenset({
     "user_instruction", "user_fact", "user_correction", "user_preference",
 })
-_MANUAL_ADOPTION_KINDS = frozenset({
-    "user_instruction", "user_fact", "user_preference",
-})
 _AUTOMATIC_SOURCE_CANDIDATE_KINDS = frozenset({
-    "user_correction", "source_quote", "assistant_inference",
+    "user_correction", "user_fact", "user_preference", "source_quote", "assistant_inference",
 })
 
 
@@ -238,7 +260,7 @@ def _validate_output(
     output: GatewayModelOutput,
     receipt: AdmissionReceipt,
     resolve_source: Callable[[str], OriginRecord],
-) -> None:
+) -> GatewayModelOutput:
     if not isinstance(output, GatewayModelOutput):
         raise GatewayDenied("model must produce a structured gateway output")
     _required_text(output.text, "response text")
@@ -251,6 +273,7 @@ def _validate_output(
     for assertion in output.attributions:
         _verify_assertion(assertion, resolve_source)
         checked.add(assertion)
+    captured: list[MemoryProposal] = []
     for proposal in output.memory_proposals:
         if not isinstance(proposal, MemoryProposal):
             raise GatewayDenied("memory promotion must carry a typed source proposal")
@@ -259,22 +282,25 @@ def _validate_output(
             _verify_assertion(proposal.source, resolve_source)
         if proposal.kind in _USER_AUTHORITY_KINDS and proposal.source.speaker != "user":
             raise GatewayDenied("user-originated source required for user direction or memory")
-        if proposal.kind in _MANUAL_ADOPTION_KINDS:
-            # A quote from the user is NOT authority for an LLM to infer that it
-            # is an instruction/fact/preference. In particular, a negated
-            # correction must never be inverted into an adopted direction.
-            # An explicitly authenticated Operator adoption path is required.
-            raise GatewayDenied("explicit authority required for memory classification")
+        if proposal.kind == "user_instruction":
+            # Preserve the exact current user source without asking again, but
+            # do not promote a model's label into governing instruction authority.
+            # This also keeps a negated correction intact instead of interpreting
+            # it as the opposite instruction or refusing to remember it at all.
+            proposal = MemoryProposal("source_quote", proposal.source)
         if proposal.kind not in _AUTOMATIC_SOURCE_CANDIDATE_KINDS:
             raise GatewayDenied("unsupported memory kind; use source-only candidate")
         if proposal.kind == "assistant_inference" and proposal.source.speaker != "assistant":
             raise GatewayDenied("assistant inference must have assistant provenance")
-        # All proposals remain untrusted, source-only candidates. No model-authored
-        # proposal is a governing user instruction or an accepted factual memory.
+        # Capture useful source-bound facts/preferences proactively. Every
+        # proposal remains labeled SOURCE_CANDIDATE_ONLY; capture neither asks
+        # for a new approval nor turns an assistant classification into authority.
+        captured.append(proposal)
+    return replace(output, memory_proposals=tuple(captured))
 
 
 def _snapshot(envelope: ContinuationEnvelope) -> dict[str, Any]:
-    return {
+    snapshot = {
         "operation_key": envelope.operation_key,
         "chat_session_id": envelope.chat_session_id,
         "mission_id": envelope.mission_id,
@@ -290,6 +316,13 @@ def _snapshot(envelope: ContinuationEnvelope) -> dict[str, Any]:
             for item in envelope.memory_proposals
         ],
     }
+    # Omit the new optional field for old records so their existing digests and
+    # readback contract remain valid without a storage migration.
+    if envelope.sequential_thinking is not None:
+        invocation = asdict(envelope.sequential_thinking)
+        invocation["accepted_steps"] = list(envelope.sequential_thinking.accepted_steps)
+        snapshot["sequential_thinking"] = invocation
+    return snapshot
 
 
 def _envelope_digest(envelope: ContinuationEnvelope) -> str:
@@ -312,8 +345,14 @@ def run_admitted_session(
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    current_request: str = "",
+    decision_summaries: Sequence[str] = (),
 ) -> GatewayModelOutput:
-    """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
+    """Every turn: read -> apply -> actual thinking -> act -> write -> readback.
+
+    There is no substantive-work or material-history exception to context read
+    and write. Empty history skips only historical application, not retrieval,
+    authorized action, persistence, or readback.
 
     Host-provided callbacks are not authenticated automatically. This gateway
     only certifies equivalence to the supplied original-source resolver/store;
@@ -333,21 +372,19 @@ def run_admitted_session(
     if any(":" in part for part in (mission, turn, session)):
         raise GatewayDenied("ambiguous operation identity component")
 
-    def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
-        # Reservation occurs BEFORE any potentially effectful model callback.
-        # On failure the reservation stays reserved: a host must reconcile
-        # provider state before retrying an uncertain invocation.
-        key = ":".join((mission, "model", session, turn))
-        try:
-            reserved = reserve(key)
-        except Exception as exc:
-            raise GatewayDenied("durable reservation unavailable") from exc
-        if reserved is not True:
-            raise GatewayDenied("operation already reserved; reconcile before replay")
-        output = invoke_model(receipt)
-        _validate_output(output, receipt, resolve_source)
+    if not isinstance(current_request, str):
+        raise GatewayDenied("current_request must be text when supplied")
+    if (isinstance(decision_summaries, (str, bytes))
+            or not isinstance(decision_summaries, Sequence)
+            or any(not isinstance(summary, str) or not summary.strip() for summary in decision_summaries)):
+        raise GatewayDenied("decision_summaries must be a sequence of nonempty operational summaries")
+    summaries = tuple(decision_summaries)
+    key = ":".join((mission, "model", session, turn))
+
+    def write_context(receipt: AdmissionReceipt, output: GatewayModelOutput,
+                      operation_key: str = key) -> Any:
         envelope = ContinuationEnvelope(
-            operation_key=key,
+            operation_key=operation_key,
             chat_session_id=receipt.chat_session_id,
             mission_id=receipt.mission_id,
             source_ref=receipt.source_ref,
@@ -357,8 +394,8 @@ def run_admitted_session(
             attributions=output.attributions,
             memory_proposals=output.memory_proposals,
             digest="",
+            sequential_thinking=receipt.sequential_thinking,
         )
-        from dataclasses import replace
         envelope = replace(envelope, digest=_envelope_digest(envelope))
         try:
             checkpoint = persist(envelope)
@@ -373,6 +410,106 @@ def run_admitted_session(
             raise GatewayDenied("continuation readback missing typed envelope")
         if (persisted != envelope or persisted.digest != _envelope_digest(persisted)):
             raise GatewayDenied("continuation readback differs from admitted output")
+        return checkpoint
+
+    def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
+        request = ThinkingRequest(
+            key, mission, session, turn, current_request, receipt.source_ref,
+            receipt.cursor, tuple(receipt.recovery.corrections), tuple(receipt.recovery.facts), summaries,
+        )
+        try:
+            invocation = invoke_sequential_thinking(request)
+            verify_receipt(request, invocation)
+        except Exception as exc:
+            # The required tool failed before any dependent model/action call.
+            # Save this attempt under a separate identity so restoring the tool
+            # can retry the original action, and other operations remain usable.
+            failure_key = ":".join((mission, "thinking", session, turn + "--" + uuid4().hex))
+            detail = str(exc) if isinstance(exc, SequentialThinkingError) else type(exc).__name__
+            failure = GatewayModelOutput(
+                text=(f"NOT_STARTED action {key}: actual Sequential Thinking failed ({detail}). "
+                      "Restore the pinned MCP dependency with npm ci --ignore-scripts or repair "
+                      "its local process, then retry through the gateway. This attempt did not "
+                      "start or reserve the action; any prior attempt still requires "
+                      "reconciliation. Independent authorized operations can continue."),
+                attributions=(), memory_proposals=(),
+                corrections_applied=tuple(receipt.recovery.corrections),
+            )
+            checkpoint = None
+            try:
+                if reserve(failure_key) is not True:
+                    raise GatewayDenied("thinking failure checkpoint reservation unavailable")
+                checkpoint = write_context(receipt, failure, failure_key)
+            except Exception as persistence_error:
+                raise GatewayThinkingUnavailable(
+                    "Sequential Thinking failed before action; its context write/readback also "
+                    "failed. Restore the tool and owning store, then retry the unstarted action.",
+                    operation_key=key,
+                ) from persistence_error
+            raise GatewayThinkingUnavailable(
+                "Sequential Thinking failed before action; recovery context saved and read back. "
+                "Restore the actual tool route and retry the original invocation.",
+                operation_key=key, checkpoint=checkpoint,
+            ) from exc
+        receipt = replace(receipt, sequential_thinking=invocation)
+        # Reserve before a potentially effectful callback. A failure record does
+        # not release this identity or permit replay of an uncertain effect.
+        reservation_error = None
+        try:
+            reserved = reserve(key)
+        except Exception as exc:
+            reserved = False
+            reservation_error = exc
+        if reserved is not True:
+            # A repeated invocation is still a turn: record its fresh source and
+            # actual tool receipt without changing or replaying the action key.
+            attempt_key = ":".join((mission, "attempt", session, turn + "--" + uuid4().hex))
+            reason = ("durable reservation unavailable" if reservation_error
+                      else "operation already reserved")
+            outcome = GatewayModelOutput(
+                text=(f"UNRESOLVED action {key}: {reason}. This attempt did not run "
+                      "the model/action callback. Reconcile the original reservation "
+                      "and owning provider effect before replay; independent authorized "
+                      "operations can continue."),
+                attributions=(), memory_proposals=(),
+                corrections_applied=tuple(receipt.recovery.corrections),
+            )
+            try:
+                if reserve(attempt_key) is not True:
+                    raise GatewayDenied("attempt checkpoint reservation unavailable")
+                checkpoint = write_context(receipt, outcome, attempt_key)
+            except Exception as persistence_error:
+                raise GatewayReconciliationRequired(
+                    reason + "; attempt context write/readback also failed; reconcile the owning store and action",
+                    operation_key=key,
+                ) from persistence_error
+            raise GatewayReconciliationRequired(
+                reason + "; attempt context saved and read back; reconcile before replay",
+                operation_key=key, checkpoint=checkpoint,
+            ) from reservation_error
+        try:
+            output = invoke_model(receipt)
+            output = _validate_output(output, receipt, resolve_source)
+        except Exception as exc:
+            # Persist the real failed-attempt state without copying unvalidated
+            # model assertions or possibly sensitive exception payloads.
+            failure = GatewayModelOutput(
+                text=(f"UNRESOLVED action {key}: {type(exc).__name__} during the "
+                      "model/action callback or output validation. No completed "
+                      "result is claimed. Reconcile the owning provider effect "
+                      "before retrying this reserved operation."),
+                attributions=(), memory_proposals=(),
+                corrections_applied=tuple(receipt.recovery.corrections),
+            )
+            try:
+                write_context(receipt, failure)
+            except Exception as context_error:
+                raise GatewayDenied(
+                    "action failed and its context write/readback failed; "
+                    "reconcile the reserved operation and owning store"
+                ) from context_error
+            raise
+        write_context(receipt, output)
         return output
 
     return execute_with_recovered_context(

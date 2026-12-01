@@ -369,19 +369,33 @@ class MissionCheckpointStore:
             return row.rowcount == 1
 
     def persist_connector_continuation(
-        self, record: Any, *, receipt_ref: str, next_cursor: str,
+        self, record: Any, *, receipt_ref: str | None = None, next_cursor: str | None = None,
     ) -> dict[str, Any]:
         """Commit a minimal source-bound handoff, never the raw provider payload.
 
         The caller separately verifies the provider effect and supplies its
         native receipt reference plus the actual next durable cursor.
         This is NOT verification that the remote provider mutation occurred.
+        UNRESOLVED attempts need no invented provider receipt: they keep the
+        prior cursor and RESERVED state while storing durable failure context.
         """
         from .connector_mission_router import ContinuationRecord
         if not isinstance(record, ContinuationRecord):
             raise ResumeError("connector continuation record required")
-        if not isinstance(receipt_ref, str) or not receipt_ref.strip():
+        if record.outcome_state not in ("VERIFIED", "UNRESOLVED"):
+            raise ResumeError("connector outcome must be VERIFIED or UNRESOLVED")
+        unresolved = record.outcome_state == "UNRESOLVED"
+        if unresolved:
+            if not isinstance(record.failure_type, str) or not record.failure_type.strip():
+                raise ResumeError("unresolved connector attempt requires a failure type")
+            if receipt_ref is None:
+                receipt_ref = ""
+            if next_cursor is None:
+                next_cursor = record.cursor
+        elif not isinstance(receipt_ref, str) or not receipt_ref.strip():
             raise ResumeError("provider-native receipt reference required")
+        if not isinstance(receipt_ref, str):
+            raise ResumeError("provider receipt reference must be text")
         if not isinstance(next_cursor, str) or not next_cursor.strip():
             raise ResumeError("explicit next continuation cursor required")
         if not isinstance(record.source_ref, str) or not record.source_ref.strip():
@@ -394,7 +408,7 @@ class MissionCheckpointStore:
         if record.operation_key != f"{record.mission_id}:{record.provider}:{record.action}:{record.operation_key.rsplit(':',1)[-1]}":
             raise ResumeError("connector record operation identity mismatch")
         checkpoint = {
-            "schema":"glaciereq.apex.connector-continuation.v1",
+            "schema":"glaciereq.apex.connector-continuation.v2",
             "mission_id":record.mission_id,
             "source_ref":record.source_ref,
             "cursor":record.cursor,
@@ -404,6 +418,8 @@ class MissionCheckpointStore:
             "action":record.action,
             "operation_key":record.operation_key,
             "receipt_ref":receipt_ref,
+            "outcome_state":record.outcome_state,
+            "failure_type":record.failure_type,
         }
         encoded = _canonical(checkpoint)
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -420,15 +436,15 @@ class MissionCheckpointStore:
             if (row is None or row["mission_id"] != mission or
                     row["provider"] != record.provider or row["action"] != record.action):
                 raise ResumeError("no matching durable connector reservation")
-            if row["state"] == "CHECKPOINTED":
+            if row["state"] == "CHECKPOINTED" or row["checkpoint_sha256"]:
                 if row["checkpoint_sha256"] != digest:
                     raise ResumeError("prior connector checkpoint conflict")
                 return checkpoint
             c.execute(
                 "UPDATE connector_effect_reservations "
-                "SET state='CHECKPOINTED',checkpoint_json=?,checkpoint_sha256=? "
+                "SET state=?,checkpoint_json=?,checkpoint_sha256=? "
                 "WHERE operation_key=? AND state='RESERVED'",
-                (encoded,digest,record.operation_key)
+                ("RESERVED" if unresolved else "CHECKPOINTED",encoded,digest,record.operation_key)
             )
         return checkpoint
 
@@ -445,7 +461,8 @@ class MissionCheckpointStore:
             return None
         if row["mission_id"] != mission:
             raise ResumeError("cross-mission checkpoint read denied")
-        if row["state"] != "CHECKPOINTED":
+        if (row["state"] == "RESERVED" and row["checkpoint_json"] is None
+                and row["checkpoint_sha256"] is None):
             return None
         raw, digest = row["checkpoint_json"], row["checkpoint_sha256"]
         if not raw or not digest or hashlib.sha256(raw.encode("utf-8")).hexdigest() != digest:
@@ -457,6 +474,10 @@ class MissionCheckpointStore:
         if (not isinstance(value,dict) or value.get("mission_id") != mission
                 or value.get("operation_key") != operation_key):
             raise ResumeError("connector checkpoint integrity mismatch")
+        if ((row["state"] == "RESERVED" and value.get("outcome_state") != "UNRESOLVED")
+                or (row["state"] == "CHECKPOINTED"
+                    and value.get("outcome_state", "VERIFIED") != "VERIFIED")):
+            raise ResumeError("connector checkpoint outcome/state mismatch")
         return value
 
     def verify_connector_continuation(self, checkpoint: object) -> bool:
@@ -481,6 +502,8 @@ class MissionCheckpointStore:
         checkpoint = self.load_connector_checkpoint(operation_key)
         if checkpoint is None:
             return None
+        if checkpoint.get("outcome_state", "VERIFIED") != "VERIFIED":
+            raise ResumeError("connector effect remains unresolved; reconcile provider state before promotion")
         if not callable(provider_readback):
             raise ResumeError("fresh provider readback callback required")
         try:
@@ -503,6 +526,58 @@ class MissionCheckpointStore:
                 (mission,)
             ).fetchall()
         return [row["operation_key"] for row in rows]
+
+    def reconcile_connector_checkpoint(
+        self, operation_key: str, *, receipt_ref: str, next_cursor: str,
+        provider_readback: Callable[[str, str], bool],
+    ) -> dict[str, Any]:
+        """Resolve a recorded uncertain effect without executing it again.
+
+        Fresh owning-provider readback must identify the actual effect. Preserve
+        the failed-attempt context in the reconciled checkpoint and atomically
+        advance only the still-matching reservation.
+        """
+        checkpoint = self.load_connector_checkpoint(operation_key)
+        if checkpoint is None or checkpoint.get("outcome_state") != "UNRESOLVED":
+            raise ResumeError("an unresolved connector checkpoint is required")
+        if not isinstance(receipt_ref, str) or not receipt_ref.strip():
+            raise ResumeError("provider-native receipt reference required")
+        if not isinstance(next_cursor, str) or not next_cursor.strip():
+            raise ResumeError("explicit next continuation cursor required")
+        if not callable(provider_readback):
+            raise ResumeError("fresh provider readback callback required")
+        try:
+            confirmed = provider_readback(checkpoint["provider"], receipt_ref)
+        except Exception as exc:
+            raise ResumeError("provider readback unavailable: unresolved context preserved") from exc
+        if confirmed is not True:
+            raise ResumeError("provider readback unverified: unresolved context preserved")
+        prior_encoded = _canonical(checkpoint)
+        prior_digest = hashlib.sha256(prior_encoded.encode("utf-8")).hexdigest()
+        reconciled = dict(checkpoint)
+        reconciled.update(
+            outcome_state="VERIFIED", failure_type="", receipt_ref=receipt_ref,
+            next_cursor=next_cursor, prior_unresolved_context=checkpoint,
+        )
+        encoded = _canonical(reconciled)
+        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        with self._connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            mission = self._get_mission(c)
+            if reconciled["mission_id"] != mission:
+                raise ResumeError("continuation mission mismatch")
+            result = c.execute(
+                "UPDATE connector_effect_reservations "
+                "SET state='CHECKPOINTED',checkpoint_json=?,checkpoint_sha256=? "
+                "WHERE operation_key=? AND mission_id=? AND state='RESERVED' "
+                "AND checkpoint_sha256=?",
+                (encoded,digest,operation_key,mission,prior_digest),
+            )
+            if result.rowcount != 1:
+                raise ResumeError("connector checkpoint changed during reconciliation")
+        if self.load_connector_checkpoint(operation_key) != reconciled:
+            raise ResumeError("reconciled connector context readback differs")
+        return reconciled
 
     def task_state(self, task_id: str) -> str:
         with self._connect() as c:
