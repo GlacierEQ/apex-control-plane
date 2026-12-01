@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""APEX control-plane entrypoint with one mandatory strongest-boot path.
+"""APEX entrypoint for explicit local commands and persisted work queues.
 
-The entrypoint does not assemble startup proofs independently. It requires the
-sealed strong-boot session, then transfers that exact session and runtime kernel
-to the verified runtime boundary. The preserved runtime implementation is loaded
-as a library behind that boundary rather than executed directly.
+The executable path performs the supplied work and reports its observed result.
+Historical boot-validation helpers remain compatibility surfaces; they are not
+mandatory startup gates for this CLI. Controlled model hosts use the separate
+apex_session_gateway read/action/write path on every turn.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def _require_completed_startup_validations(
     """Compatibility validator for callers that already hold startup proofs.
 
     This helper does not run boot stages or authorize runtime loading. The real
-    executable startup path is `apply_strongest_boot()` below.
+    executable path below runs supplied local work directly.
     """
     incomplete: list[str] = []
     for gate_name, validation in validations:
