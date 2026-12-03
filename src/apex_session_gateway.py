@@ -84,22 +84,22 @@ def execute_with_recovered_context(
         recovery = journal.recovery
     else:
         raise GatewayDenied("journal supplies no recoverable context")
-    if not isinstance(recovery, Recovery):
-        raise GatewayDenied("recovered context must be a Recovery")
-    # Transcribed from PR #344: a frozen dataclass does not validate field
-    # types, and a host callback can otherwise mutate list-backed bindings.
+    if type(recovery) is not Recovery:
+        raise GatewayDenied("recovered context must be an exact Recovery")
+    # Snapshot exact built-in primitives before any host callback. Frozen
+    # dataclasses and tuple subclasses are not immutable trust boundaries.
     if (
-        not isinstance(recovery.mission_id, str)
-        or not isinstance(recovery.source_ref, str)
-        or not isinstance(recovery.cursor, str)
+        type(recovery.mission_id) is not str
+        or type(recovery.source_ref) is not str
+        or type(recovery.cursor) is not str
         or type(recovery.material_context_found) is not bool
-        or not isinstance(recovery.corrections, tuple)
-        or not isinstance(recovery.facts, tuple)
-        or any(not isinstance(item, str) for item in recovery.corrections)
-        or any(not isinstance(item, str) for item in recovery.facts)
+        or type(recovery.corrections) is not tuple
+        or type(recovery.facts) is not tuple
+        or any(type(item) is not str for item in recovery.corrections)
+        or any(type(item) is not str for item in recovery.facts)
     ):
         raise GatewayDenied("recovered context must have immutable typed source bindings")
-    original_bindings = (
+    trusted_bindings = (
         recovery.mission_id, recovery.source_ref, recovery.cursor,
         recovery.corrections, recovery.facts, recovery.material_context_found,
     )
@@ -119,32 +119,38 @@ def execute_with_recovered_context(
     if material:
         if not callable(apply_context):
             raise GatewayDenied("historical context application callback required")
-        application = apply_context(recovery)
-        # Attest to the original journal recovery, never to a rewritten copy.
-        # object.__setattr__ can mutate even frozen dataclass instances.
+        # Give the callback an isolated copy, never the journal-owned object.
+        application_recovery = Recovery(*trusted_bindings)
+        application = apply_context(application_recovery)
         if (
-            recovery.mission_id, recovery.source_ref, recovery.cursor,
-            recovery.corrections, recovery.facts, recovery.material_context_found,
-        ) != original_bindings:
+            application_recovery.mission_id, application_recovery.source_ref,
+            application_recovery.cursor, application_recovery.corrections,
+            application_recovery.facts, application_recovery.material_context_found,
+        ) != trusted_bindings:
             raise GatewayDenied("context application callback mutated recovered source bindings")
-        if not isinstance(application, ContextApplication):
-            raise GatewayDenied("context application must be a ContextApplication")
-        if (not isinstance(application.application_ref, str)
-                or not application.application_ref.strip()
-                or application.mission_id != recovery.mission_id
-                or application.source_ref != recovery.source_ref
-                or application.cursor != recovery.cursor
-                or not isinstance(application.corrections, tuple)
-                or not isinstance(application.facts, tuple)
-                or application.corrections != recovery.corrections
-                or application.facts != recovery.facts):
+        if type(application) is not ContextApplication:
+            raise GatewayDenied("context application must be an exact ContextApplication")
+        if (
+            type(application.mission_id) is not str
+            or type(application.source_ref) is not str
+            or type(application.cursor) is not str
+            or type(application.corrections) is not tuple
+            or type(application.facts) is not tuple
+            or any(type(item) is not str for item in application.corrections)
+            or any(type(item) is not str for item in application.facts)
+            or type(application.application_ref) is not str
+            or not application.application_ref.strip()
+            or (application.mission_id, application.source_ref, application.cursor,
+                application.corrections, application.facts)
+               != trusted_bindings[:5]
+        ):
             raise GatewayDenied("source-matched context application receipt required")
     receipt = AdmissionReceipt(
         mission_id=recovery.mission_id,
         chat_session_id=chat_session_id,
         source_ref=recovery.source_ref,
         cursor=recovery.cursor,
-        recovery=recovery,
+        recovery=Recovery(*trusted_bindings),
         application_ref=application.application_ref if application else "",
         application=application,
     )
@@ -260,7 +266,7 @@ def _verify_assertion(
 
 def _validate_output(
     output: GatewayModelOutput,
-    receipt: AdmissionReceipt,
+    expected_corrections: tuple[str, ...],
     resolve_source: Callable[[str], OriginRecord],
 ) -> None:
     if not isinstance(output, GatewayModelOutput):
@@ -268,8 +274,8 @@ def _validate_output(
     _required_text(output.text, "response text")
     if not isinstance(output.attributions, tuple) or not isinstance(output.memory_proposals, tuple):
         raise GatewayDenied("attributions and proposals must be immutable tuples")
-    if (not isinstance(output.corrections_applied, tuple)
-            or output.corrections_applied != tuple(receipt.recovery.corrections)):
+    if (type(output.corrections_applied) is not tuple
+            or output.corrections_applied != expected_corrections):
         raise GatewayDenied("recovered corrections were omitted or modified")
     checked: set[SourceAssertion] = set()
     for assertion in output.attributions:
@@ -359,6 +365,37 @@ def run_admitted_session(
         raise GatewayDenied("ambiguous operation identity component")
 
     def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
+        # Capture trusted source bindings before exposing the receipt to the
+        # model callback. The callback may mutate frozen dataclasses with
+        # object.__setattr__; persistence must use this private snapshot.
+        if type(receipt) is not AdmissionReceipt or type(receipt.recovery) is not Recovery:
+            raise GatewayDenied("exact admitted recovery receipt required")
+        trusted = (
+            receipt.mission_id, receipt.source_ref, receipt.cursor,
+            receipt.recovery.corrections, receipt.recovery.facts,
+            receipt.recovery.material_context_found,
+        )
+        if (
+            type(receipt.mission_id) is not str
+            or type(receipt.chat_session_id) is not str
+            or type(receipt.source_ref) is not str
+            or type(receipt.cursor) is not str
+            or type(receipt.recovery.mission_id) is not str
+            or type(receipt.recovery.source_ref) is not str
+            or type(receipt.recovery.cursor) is not str
+            or type(receipt.recovery.corrections) is not tuple
+            or type(receipt.recovery.facts) is not tuple
+            or type(receipt.recovery.material_context_found) is not bool
+            or any(type(item) is not str for item in receipt.recovery.corrections)
+            or any(type(item) is not str for item in receipt.recovery.facts)
+            or (receipt.recovery.mission_id, receipt.recovery.source_ref,
+                receipt.recovery.cursor, receipt.recovery.corrections,
+                receipt.recovery.facts, receipt.recovery.material_context_found)
+               != trusted
+            or (receipt.mission_id, receipt.source_ref, receipt.cursor)
+               != trusted[:3]
+        ):
+            raise GatewayDenied("admitted source bindings are not immutable and source-matched")
         # Reservation occurs BEFORE any potentially effectful model callback.
         # On failure the reservation stays reserved: a host must reconcile
         # provider state before retrying an uncertain invocation.
@@ -370,14 +407,26 @@ def run_admitted_session(
         if reserved is not True:
             raise GatewayDenied("operation already reserved; reconcile before replay")
         output = invoke_model(receipt)
-        _validate_output(output, receipt, resolve_source)
+        # Reject callback mutation and validate against the private snapshot,
+        # never against the callback-visible Recovery object.
+        if (
+            receipt.mission_id, receipt.source_ref, receipt.cursor,
+            receipt.recovery.mission_id, receipt.recovery.source_ref,
+            receipt.recovery.cursor, receipt.recovery.corrections,
+            receipt.recovery.facts, receipt.recovery.material_context_found,
+        ) != (
+            trusted[0], trusted[1], trusted[2],
+            trusted[0], trusted[1], trusted[2], trusted[3], trusted[4], trusted[5],
+        ):
+            raise GatewayDenied("model callback mutated admitted source bindings")
+        _validate_output(output, trusted[3], resolve_source)
         envelope = ContinuationEnvelope(
             operation_key=key,
-            chat_session_id=receipt.chat_session_id,
-            mission_id=receipt.mission_id,
-            source_ref=receipt.source_ref,
-            cursor=receipt.cursor,
-            corrections=tuple(receipt.recovery.corrections),
+            chat_session_id=session,
+            mission_id=trusted[0],
+            source_ref=trusted[1],
+            cursor=trusted[2],
+            corrections=trusted[3],
             response_text=output.text,
             attributions=output.attributions,
             memory_proposals=output.memory_proposals,
