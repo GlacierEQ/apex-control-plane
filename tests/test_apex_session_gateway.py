@@ -128,8 +128,8 @@ class SessionGatewayTests(unittest.TestCase):
                     return ContextApplication(**values)
                 with self.assertRaisesRegex(GatewayDenied, "application|source|cursor|correction|fact"):
                     self.invoke(apply=wrong_application)
-                self.assertEqual(self.events, ["apply"])
-                self.assertEqual(self.reservations, set())
+                self.assertEqual(self.events, ["reserve", "apply"])
+                self.assertEqual(len(self.reservations), 1)
                 self.assertEqual(self.saved, {})
 
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
@@ -260,6 +260,44 @@ class SessionGatewayTests(unittest.TestCase):
             self.invoke(model=malicious_model)
         self.assertEqual(self.saved, {})
 
+    def test_cursor_without_source_anchor_is_denied_before_reservation(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        resumed = Recovery("case-A", "", "cursor-42", (), (), False)
+        events = []
+        with self.assertRaisesRegex(GatewayDenied, "source anchor"):
+            execute_with_recovered_context(
+                journal=resumed, chat_session_id="session",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                apply_context=self.apply, before_execute=lambda: events.append("reserve") or True,
+                execute=lambda _: self.fail("executor must not run"),
+            )
+        self.assertEqual(events, [])
+
+    def test_pre_application_reservation_prevents_duplicate_context_application(self):
+        events = []
+        recovered = Recovery("case-A", "spiral-journal:head", "cursor-42", (), (), True)
+        def reserve(_key):
+            events.append("reserve")
+            return len(events) == 1
+        def apply_once(value):
+            events.append("apply")
+            return ContextApplication(
+                value.mission_id, value.source_ref, value.cursor,
+                value.corrections, value.facts, "application:source-bound",
+            )
+        def invoke():
+            return run_admitted_session(
+                journal=recovered, chat_session_id="session",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                invocation_id="turn-1", apply_context=apply_once,
+                invoke_model=lambda receipt: GatewayModelOutput("response", (), (), ()),
+                resolve_source=self.sources.__getitem__, reserve=reserve,
+                persist=self.persist, readback=self.readback,
+            )
+        with self.assertRaisesRegex(GatewayDenied, "already reserved"):
+            invoke()
+        self.assertEqual(events, ["reserve", "apply", "reserve"])
+
     def test_recovered_correction_cannot_hide_behind_false_material_flag(self):
         from src.apex_session_gateway import execute_with_recovered_context
         mislabeled = Recovery("case-A", "original:user:middle", "cursor-7",
@@ -287,7 +325,7 @@ class SessionGatewayTests(unittest.TestCase):
     def test_valid_source_matched_correction_precedes_model_and_durable_readback(self):
         output = self.invoke()
         self.assertEqual(output.text, "The user explicitly corrected the assistant interpretation.")
-        self.assertEqual(self.events, ["apply", "reserve", "model", "persist", "readback"])
+        self.assertEqual(self.events, ["reserve", "apply", "model", "persist", "readback"])
         checkpoint = next(iter(self.saved.values()))
         self.assertEqual(checkpoint.mission_id, "case-A")
         self.assertEqual(checkpoint.cursor, "cursor-7")
