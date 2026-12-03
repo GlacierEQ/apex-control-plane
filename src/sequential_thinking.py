@@ -159,10 +159,10 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
     def consume() -> None:
         try:
             while True:
-                line = process.stdout.readline(1024 * 1024 + 1)
+                line = process.stdout.readline(1024 * 1024 + 2)
                 if not line:
                     break
-                if len(line) > 1024 * 1024:
+                if len(line) > 1024 * 1024 + 1:
                     incoming.put(SequentialThinkingError("protocol-response-too-large"))
                     return
                 incoming.put(line)
