@@ -62,13 +62,17 @@ def execute_with_recovered_context(
     This replaces the deleted admission module with a local, minimal
     equivalent; it does not resurrect that module.
     """
+    if type(expected_mission_id) is not str or not expected_mission_id.strip():
+        raise GatewayDenied("expected_mission_id must be exact nonempty text")
+    if type(chat_session_id) is not str or not chat_session_id.strip():
+        raise GatewayDenied("chat_session_id must be exact nonempty text")
     # Explicitly requested fact keys must be recovered, not silently dropped.
     # This bridge accepts already-admitted Recovery snapshots as well as hosts
     # with a fact-key-aware journal recovery method.
     if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
         raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
-    if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
+    if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
     if isinstance(journal, Recovery):
         recovery = journal
@@ -104,19 +108,19 @@ def execute_with_recovered_context(
         recovery.mission_id, recovery.source_ref, recovery.cursor,
         recovery.corrections, recovery.facts, recovery.material_context_found,
     )
-    if recovery.mission_id != expected_mission_id:
+    if trusted_bindings[0] != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
-    if recovery.cursor.strip() and not recovery.source_ref.strip():
+    if trusted_bindings[2].strip() and not trusted_bindings[1].strip():
         raise GatewayDenied("cursor-bearing recovery requires a nonempty source anchor")
-    if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
+    if requested_facts and not set(requested_facts).issubset(set(trusted_bindings[4])):
         raise GatewayDenied("requested fact_keys were not recovered from this mission")
     # An empty fresh mission has no historical context to apply. A recovered
     # correction/fact is material even when a caller mislabels the flag false.
     # A genuine resume cursor is material even when the host sets its flag
     # false. Unlike a source ref, the cursor cannot denote just a new mission.
     material = bool(
-        recovery.material_context_found or recovery.cursor.strip()
-        or recovery.corrections or recovery.facts
+        trusted_bindings[5] or trusted_bindings[2].strip()
+        or trusted_bindings[3] or trusted_bindings[4]
     )
     application = None
     if material and not callable(apply_context):
@@ -292,6 +296,7 @@ def _validate_output(
     if not isinstance(output.attributions, tuple) or not isinstance(output.memory_proposals, tuple):
         raise GatewayDenied("attributions and proposals must be immutable tuples")
     if (type(output.corrections_applied) is not tuple
+            or any(type(item) is not str for item in output.corrections_applied)
             or output.corrections_applied != expected_corrections):
         raise GatewayDenied("recovered corrections were omitted or modified")
     checked: set[SourceAssertion] = set()
@@ -446,11 +451,12 @@ def run_admitted_session(
             or any(type(item) is not str for item in receipt.recovery.facts)
             or (
                 receipt.mission_id, receipt.source_ref, receipt.cursor,
+                receipt.chat_session_id,
                 receipt.recovery.mission_id, receipt.recovery.source_ref,
                 receipt.recovery.cursor, receipt.recovery.corrections,
                 receipt.recovery.facts, receipt.recovery.material_context_found,
             ) != (
-                trusted[0], trusted[1], trusted[2],
+                trusted[0], trusted[1], trusted[2], session,
                 trusted[0], trusted[1], trusted[2], trusted[3], trusted[4], trusted[5],
             )
         ):
