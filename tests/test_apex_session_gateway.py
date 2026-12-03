@@ -441,7 +441,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve"])
+        self.assertEqual(self.events, ["reserve"])
         self.assertEqual(len(self.saved), 1)
 
     def test_wrong_mission_never_runs_model(self):
@@ -512,7 +512,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.saved, {})
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "model", "apply", "reserve"])
+        self.assertEqual(self.events, ["reserve", "model"])
 
 if __name__ == "__main__":
     unittest.main()
