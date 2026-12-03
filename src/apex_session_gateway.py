@@ -146,10 +146,10 @@ def execute_with_recovered_context(
         ):
             raise GatewayDenied("source-matched context application receipt required")
     receipt = AdmissionReceipt(
-        mission_id=recovery.mission_id,
+        mission_id=trusted_bindings[0],
         chat_session_id=chat_session_id,
-        source_ref=recovery.source_ref,
-        cursor=recovery.cursor,
+        source_ref=trusted_bindings[1],
+        cursor=trusted_bindings[2],
         recovery=Recovery(*trusted_bindings),
         application_ref=application.application_ref if application else "",
         application=application,
@@ -409,14 +409,29 @@ def run_admitted_session(
         output = invoke_model(receipt)
         # Reject callback mutation and validate against the private snapshot,
         # never against the callback-visible Recovery object.
+        if type(receipt) is not AdmissionReceipt or type(receipt.recovery) is not Recovery:
+            raise GatewayDenied("model callback replaced the admitted recovery receipt")
         if (
-            receipt.mission_id, receipt.source_ref, receipt.cursor,
-            receipt.recovery.mission_id, receipt.recovery.source_ref,
-            receipt.recovery.cursor, receipt.recovery.corrections,
-            receipt.recovery.facts, receipt.recovery.material_context_found,
-        ) != (
-            trusted[0], trusted[1], trusted[2],
-            trusted[0], trusted[1], trusted[2], trusted[3], trusted[4], trusted[5],
+            type(receipt.mission_id) is not str
+            or type(receipt.source_ref) is not str
+            or type(receipt.cursor) is not str
+            or type(receipt.recovery.mission_id) is not str
+            or type(receipt.recovery.source_ref) is not str
+            or type(receipt.recovery.cursor) is not str
+            or type(receipt.recovery.corrections) is not tuple
+            or type(receipt.recovery.facts) is not tuple
+            or type(receipt.recovery.material_context_found) is not bool
+            or any(type(item) is not str for item in receipt.recovery.corrections)
+            or any(type(item) is not str for item in receipt.recovery.facts)
+            or (
+                receipt.mission_id, receipt.source_ref, receipt.cursor,
+                receipt.recovery.mission_id, receipt.recovery.source_ref,
+                receipt.recovery.cursor, receipt.recovery.corrections,
+                receipt.recovery.facts, receipt.recovery.material_context_found,
+            ) != (
+                trusted[0], trusted[1], trusted[2],
+                trusted[0], trusted[1], trusted[2], trusted[3], trusted[4], trusted[5],
+            )
         ):
             raise GatewayDenied("model callback mutated admitted source bindings")
         _validate_output(output, trusted[3], resolve_source)
