@@ -227,12 +227,22 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
     try:
         initialized = rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
                            "clientInfo": {"name": "apex-session-gateway", "version": "1.0.0"}})
-        server = initialized.get("serverInfo", {})
+        if not isinstance(initialized, dict):
+            raise SequentialThinkingError("invalid-initialize-response")
+        server = initialized.get("serverInfo")
+        if not isinstance(server, dict):
+            raise SequentialThinkingError("invalid-initialize-server-info")
         if server.get("name") != SERVER_NAME or server.get("version") != SERVER_VERSION:
             raise SequentialThinkingError("unexpected-mcp-server")
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         available = rpc("tools/list", {})
-        if not any(t.get("name") == "sequentialthinking" for t in available.get("tools", [])):
+        if not isinstance(available, dict):
+            raise SequentialThinkingError("invalid-tools-list-response")
+        tools = available.get("tools")
+        if (not isinstance(tools, list)
+                or any(not isinstance(tool, dict) for tool in tools)):
+            raise SequentialThinkingError("invalid-tools-list-response")
+        if not any(tool.get("name") == "sequentialthinking" for tool in tools):
             raise SequentialThinkingError("sequentialthinking-tool-missing")
         results = []
         for index, step in enumerate(args, 1):

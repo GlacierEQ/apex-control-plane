@@ -220,6 +220,36 @@ for line in sys.stdin:
         self.assertIn('sequentialthinking-call-failed', self.store.readback(caught.exception.checkpoint).response_text)
         self.assertFalse(self.artifact.exists())
 
+    def test_null_initialize_result_is_a_controlled_protocol_failure(self):
+        server = self.root / 'null_initialize.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':None}),flush=True)
+''')
+        request = ThinkingRequest('mission:model:session:null-init', 'mission', 'session',
+                                  'null-init', 'Continue', 'source', '1', (), ())
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'invalid-initialize-response'):
+                invoke_sequential_thinking(request)
+
+    def test_null_tools_list_result_is_a_controlled_protocol_failure(self):
+        server = self.root / 'null_tools_list.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    result = ({'serverInfo':{'name':'sequential-thinking-server','version':'2.2.0'}}
+              if message['method']=='initialize' else None)
+    print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}),flush=True)
+''')
+        request = ThinkingRequest('mission:model:session:null-tools', 'mission', 'session',
+                                  'null-tools', 'Continue', 'source', '1', (), ())
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'invalid-tools-list-response'):
+                invoke_sequential_thinking(request)
+
     def test_timed_out_mcp_process_is_terminated(self):
         request = ThinkingRequest('mission:model:session:timeout', 'mission', 'session', 'timeout',
                                   'Continue', 'source', '1', (), ())
