@@ -250,6 +250,23 @@ for line in sys.stdin:
             with self.assertRaisesRegex(SequentialThinkingError, 'invalid-tools-list-response'):
                 invoke_sequential_thinking(request)
 
+    def test_oversized_protocol_line_is_rejected_at_the_read_boundary(self):
+        server = self.root / 'oversized_line.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    response = {'jsonrpc':'2.0','id':message['id'],
+                'result':{'serverInfo':{'name':'sequential-thinking-server','version':'2.2.0'}},
+                'padding':'x' * (1024 * 1024 + 32)}
+    print(json.dumps(response),flush=True)
+''')
+        request = ThinkingRequest('mission:model:session:oversized', 'mission', 'session',
+                                  'oversized', 'Continue', 'source', '1', (), ())
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'protocol-response-too-large'):
+                invoke_sequential_thinking(request)
+
     def test_timed_out_mcp_process_is_terminated(self):
         request = ThinkingRequest('mission:model:session:timeout', 'mission', 'session', 'timeout',
                                   'Continue', 'source', '1', (), ())
