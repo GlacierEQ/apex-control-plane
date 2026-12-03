@@ -425,8 +425,6 @@ def run_admitted_session(
                 receipt.recovery.cursor, receipt.recovery.corrections,
                 receipt.recovery.facts, receipt.recovery.material_context_found)
                != trusted
-            or (receipt.mission_id, receipt.source_ref, receipt.cursor)
-               != trusted[:3]
         ):
             raise GatewayDenied("admitted source bindings are not immutable and source-matched")
         # The durable reservation was acquired before context application.
