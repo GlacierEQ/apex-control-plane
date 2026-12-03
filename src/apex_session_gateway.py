@@ -53,6 +53,7 @@ def execute_with_recovered_context(
     execute: Callable[[AdmissionReceipt], Any],
     apply_context: Callable[[Any], ContextApplication] | None,
     fact_keys: Sequence[str] = (),
+    before_execute: Callable[[], bool] | None = None,
 ) -> Any:
     """Recover, apply, then execute -- all from host-supplied objects.
 
@@ -105,6 +106,8 @@ def execute_with_recovered_context(
     )
     if recovery.mission_id != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
+    if recovery.cursor.strip() and not recovery.source_ref.strip():
+        raise GatewayDenied("cursor-bearing recovery requires a nonempty source anchor")
     if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
         raise GatewayDenied("requested fact_keys were not recovered from this mission")
     # An empty fresh mission has no historical context to apply. A recovered
@@ -116,9 +119,21 @@ def execute_with_recovered_context(
         or recovery.corrections or recovery.facts
     )
     application = None
+    if material and not callable(apply_context):
+        raise GatewayDenied("historical context application callback required")
+    # Reserve the operation after source validation but BEFORE any context
+    # callback can produce a host-side effect. A failed later step remains
+    # reserved for explicit reconciliation; retries cannot reapply blindly.
+    if before_execute is not None:
+        if not callable(before_execute):
+            raise GatewayDenied("before_execute must be callable")
+        try:
+            reserved = before_execute()
+        except Exception as exc:
+            raise GatewayDenied("durable pre-application reservation unavailable") from exc
+        if reserved is not True:
+            raise GatewayDenied("operation already reserved; reconcile before replay")
     if material:
-        if not callable(apply_context):
-            raise GatewayDenied("historical context application callback required")
         # Give the callback an isolated copy, never the journal-owned object.
         application_recovery = Recovery(*trusted_bindings)
         application = apply_context(application_recovery)
@@ -364,6 +379,17 @@ def run_admitted_session(
     if any(":" in part for part in (mission, turn, session)):
         raise GatewayDenied("ambiguous operation identity component")
 
+    operation_key = ":".join((mission, "model", session, turn))
+
+    def reserve_before_application() -> bool:
+        try:
+            reserved = reserve(operation_key)
+        except Exception as exc:
+            raise GatewayDenied("durable reservation unavailable") from exc
+        if reserved is not True:
+            raise GatewayDenied("operation already reserved; reconcile before replay")
+        return True
+
     def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
         # Capture trusted source bindings before exposing the receipt to the
         # model callback. The callback may mutate frozen dataclasses with
@@ -396,16 +422,9 @@ def run_admitted_session(
                != trusted[:3]
         ):
             raise GatewayDenied("admitted source bindings are not immutable and source-matched")
-        # Reservation occurs BEFORE any potentially effectful model callback.
-        # On failure the reservation stays reserved: a host must reconcile
-        # provider state before retrying an uncertain invocation.
-        key = ":".join((mission, "model", session, turn))
-        try:
-            reserved = reserve(key)
-        except Exception as exc:
-            raise GatewayDenied("durable reservation unavailable") from exc
-        if reserved is not True:
-            raise GatewayDenied("operation already reserved; reconcile before replay")
+        # The durable reservation was acquired before context application.
+        # On any later failure, reconcile provider state before replay.
+        key = operation_key
         output = invoke_model(receipt)
         # Reject callback mutation and validate against the private snapshot,
         # never against the callback-visible Recovery object.
@@ -468,4 +487,5 @@ def run_admitted_session(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
         apply_context=apply_context, fact_keys=fact_keys,
+        before_execute=reserve_before_application,
     )
