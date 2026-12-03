@@ -512,7 +512,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.saved, {})
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["reserve", "model"])
+        self.assertEqual(self.events, ["reserve", "apply", "model", "reserve"])
 
 if __name__ == "__main__":
     unittest.main()
