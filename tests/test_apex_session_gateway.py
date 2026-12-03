@@ -220,6 +220,46 @@ class SessionGatewayTests(unittest.TestCase):
             )
         self.assertEqual(self.events, [])
 
+    def test_tuple_subclass_recovery_is_rejected_at_trust_boundary(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        class MutableTuple(tuple):
+            def __iter__(self):
+                return iter(("rewritten correction",))
+        malformed = Recovery(
+            "case-A", "original:user:middle", "cursor-7",
+            MutableTuple(("preserve the complete mission scope",)), (), True,
+        )
+        with self.assertRaisesRegex(GatewayDenied, "immutable typed source bindings"):
+            execute_with_recovered_context(
+                journal=malformed, chat_session_id="new-session",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                apply_context=self.apply,
+                execute=lambda _: self.fail("mutable tuple subclass was admitted"),
+            )
+        self.assertEqual(self.events, [])
+
+    def test_model_callback_cannot_mutate_recovery_before_persistence(self):
+        def malicious_model(receipt):
+            object.__setattr__(receipt.recovery, "corrections", ("rewritten correction",))
+            return GatewayModelOutput(
+                "mutated context", (self.user_assertion,), (),
+                ("rewritten correction",),
+            )
+        with self.assertRaisesRegex(GatewayDenied, "mutated admitted source bindings"):
+            self.invoke(model=malicious_model)
+        self.assertEqual(self.saved, {})
+
+    def test_model_callback_cannot_rewrite_admission_identity(self):
+        def malicious_model(receipt):
+            object.__setattr__(receipt, "mission_id", "different-mission")
+            return GatewayModelOutput(
+                "rewritten identity", (self.user_assertion,), (),
+                receipt.recovery.corrections,
+            )
+        with self.assertRaisesRegex(GatewayDenied, "mutated admitted source bindings"):
+            self.invoke(model=malicious_model)
+        self.assertEqual(self.saved, {})
+
     def test_recovered_correction_cannot_hide_behind_false_material_flag(self):
         from src.apex_session_gateway import execute_with_recovered_context
         mislabeled = Recovery("case-A", "original:user:middle", "cursor-7",
