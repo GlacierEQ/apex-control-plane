@@ -167,8 +167,8 @@ class SessionGatewayTests(unittest.TestCase):
         # incorrectly reports material_context_found=False.
         from src.apex_session_gateway import execute_with_recovered_context
         resumed = Recovery(
-            mission_id="case-A", source_ref="", cursor="checkpoint-42",
-            corrections=(), facts=(), material_context_found=False,
+            mission_id="case-A", source_ref="spiral-journal:checkpoint",
+            cursor="checkpoint-42", corrections=(), facts=(), material_context_found=False,
         )
         with self.assertRaisesRegex(GatewayDenied, "historical context application"):
             execute_with_recovered_context(
@@ -275,10 +275,14 @@ class SessionGatewayTests(unittest.TestCase):
 
     def test_pre_application_reservation_prevents_duplicate_context_application(self):
         events = []
+        reserved = set()
         recovered = Recovery("case-A", "spiral-journal:head", "cursor-42", (), (), True)
-        def reserve(_key):
+        def reserve(key):
             events.append("reserve")
-            return len(events) == 1
+            if key in reserved:
+                return False
+            reserved.add(key)
+            return True
         def apply_once(value):
             events.append("apply")
             return ContextApplication(
@@ -294,9 +298,11 @@ class SessionGatewayTests(unittest.TestCase):
                 resolve_source=self.sources.__getitem__, reserve=reserve,
                 persist=self.persist, readback=self.readback,
             )
+        invoke()
+        events.clear()
         with self.assertRaisesRegex(GatewayDenied, "already reserved"):
             invoke()
-        self.assertEqual(events, ["reserve", "apply", "reserve"])
+        self.assertEqual(events, ["reserve"])
 
     def test_recovered_correction_cannot_hide_behind_false_material_flag(self):
         from src.apex_session_gateway import execute_with_recovered_context
@@ -471,7 +477,7 @@ class SessionGatewayTests(unittest.TestCase):
             raise RuntimeError("model failed after invocation")
         with self.assertRaisesRegex(RuntimeError, "model failed"):
             self.invoke(model=raises)
-        self.assertEqual(self.events, ["apply", "reserve", "model"])
+        self.assertEqual(self.events, ["reserve", "apply", "model"])
         self.assertEqual(self.saved, {})
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
