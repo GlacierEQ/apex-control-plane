@@ -129,6 +129,8 @@ def execute_with_recovered_context(
             raise GatewayDenied("before_execute must be callable")
         try:
             reserved = before_execute()
+        except GatewayDenied:
+            raise
         except Exception as exc:
             raise GatewayDenied("durable pre-application reservation unavailable") from exc
         if reserved is not True:
