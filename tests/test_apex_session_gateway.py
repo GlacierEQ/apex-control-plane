@@ -304,6 +304,37 @@ class SessionGatewayTests(unittest.TestCase):
             invoke()
         self.assertEqual(events, ["reserve"])
 
+    def test_expected_mission_id_subclass_is_rejected_before_callbacks(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        recovered = Recovery("case-A", "spiral-journal:head", "cursor-42", (), (), True)
+        events = []
+        class MutatingString(str):
+            def __ne__(self, other):
+                object.__setattr__(recovered, "cursor", "")
+                return False
+        with self.assertRaisesRegex(GatewayDenied, "expected_mission_id must be exact"):
+            execute_with_recovered_context(
+                journal=recovered, chat_session_id="session",
+                kernel=RecordingKernel(), expected_mission_id=MutatingString("case-A"),
+                apply_context=self.apply, before_execute=lambda: events.append("reserve") or True,
+                execute=lambda _: self.fail("executor must not run"),
+            )
+        self.assertEqual(recovered.cursor, "cursor-42")
+        self.assertEqual(events, [])
+
+    def test_corrections_applied_rejects_equal_string_subclass(self):
+        class EqualString(str):
+            def __eq__(self, other):
+                return True
+            __hash__ = str.__hash__
+        def model(receipt):
+            return GatewayModelOutput(
+                "response", (), (), (EqualString("rewritten correction"),),
+            )
+        with self.assertRaisesRegex(GatewayDenied, "corrections"):
+            self.invoke(model=model)
+        self.assertEqual(self.saved, {})
+
     def test_recovered_correction_cannot_hide_behind_false_material_flag(self):
         from src.apex_session_gateway import execute_with_recovered_context
         mislabeled = Recovery("case-A", "original:user:middle", "cursor-7",
