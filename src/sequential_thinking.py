@@ -125,10 +125,17 @@ def verify_receipt(request: ThinkingRequest, receipt: ThinkingReceipt) -> None:
         if len(results) != len(arguments):
             raise ValueError("incomplete sequence")
         for index, result in enumerate(results, 1):
-            if (result["thoughtHistoryLength"] != index
-                    or result["thoughtNumber"] != index
-                    or result["totalThoughts"] != len(arguments)
-                    or result["nextThoughtNeeded"] is not (index < len(arguments))):
+            if (
+                type(result) is not dict
+                or type(result.get("thoughtHistoryLength")) is not int
+                or type(result.get("thoughtNumber")) is not int
+                or type(result.get("totalThoughts")) is not int
+                or type(result.get("nextThoughtNeeded")) is not bool
+                or result["thoughtHistoryLength"] != index
+                or result["thoughtNumber"] != index
+                or result["totalThoughts"] != len(arguments)
+                or result["nextThoughtNeeded"] is not (index < len(arguments))
+            ):
                 raise ValueError("incomplete sequence")
     except (TypeError, ValueError, KeyError, IndexError) as exc:
         raise SequentialThinkingError("incomplete-tool-sequence") from exc
@@ -261,10 +268,17 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
                             raise ValueError("invalid text content")
                         text_parts.append(item["text"])
                 accepted = json.loads("\n".join(text_parts))
-                if (not isinstance(accepted, dict)
-                        or accepted["thoughtNumber"] != index
-                        or accepted["thoughtHistoryLength"] != index
-                        or accepted["nextThoughtNeeded"] is not step["nextThoughtNeeded"]):
+                if (
+                    type(accepted) is not dict
+                    or type(accepted.get("thoughtNumber")) is not int
+                    or type(accepted.get("thoughtHistoryLength")) is not int
+                    or type(accepted.get("totalThoughts")) is not int
+                    or type(accepted.get("nextThoughtNeeded")) is not bool
+                    or accepted["thoughtNumber"] != index
+                    or accepted["thoughtHistoryLength"] != index
+                    or accepted["totalThoughts"] != len(args)
+                    or accepted["nextThoughtNeeded"] is not step["nextThoughtNeeded"]
+                ):
                     raise ValueError("unexpected sequence")
             except (TypeError, ValueError, KeyError, IndexError, AttributeError) as exc:
                 raise SequentialThinkingError("invalid-tool-bookkeeping") from exc
