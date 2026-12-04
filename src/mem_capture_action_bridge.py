@@ -28,6 +28,9 @@ ACTION_RE = re.compile(
 # version 4.1 ... is available"). Reject known finite-predicate endings rather
 # than turning those references into executable tasks.
 DESCRIPTIVE_ACTION_TAIL_RE = re.compile(
+    # Do not mistake a relative clause in a genuine imperative ("Review the
+    # report that is available") for the main predicate of a description.
+    r"(?<!that )(?<!which )(?<!who )"
     r"\b(?:is|are|was|were|has been|have been|had been|will be|can be|"
     r"could be|should be|would be|remains?|remain)\s+"
     r"(?:available|released|published|recorded|completed|complete|required|"
