@@ -92,14 +92,9 @@ def replace_anchor(path, content):
     fd, name = tempfile.mkstemp(prefix=".anchor-", dir=str(path.parent))
     try:
         os.fchmod(fd, 0o600)
-        try:
-            handle = os.fdopen(fd, "wb")
-        except Exception:
-            # fdopen takes ownership only when it succeeds. On failure the
-            # descriptor and temporary file are still ours to clean up.
-            os.close(fd)
-            fd = -1
-            raise
+        # Ownership transfers only after fdopen returns successfully. Keeping
+        # fd nonnegative until then also covers fchmod/fdopen failures.
+        handle = os.fdopen(fd, "wb")
         fd = -1
         with handle as h:
             h.write(json_bytes(content))
@@ -116,6 +111,13 @@ def replace_anchor(path, content):
         finally:
             os.close(dir_fd)
     finally:
+        # Covers failures before fdopen transfers ownership, including fchmod
+        # and fdopen itself. Never let a cleanup close mask the original error.
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if os.path.exists(name):
             os.unlink(name)
 
