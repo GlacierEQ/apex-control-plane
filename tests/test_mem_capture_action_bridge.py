@@ -537,3 +537,27 @@ def test_undated_provider_readback_accepts_absent_or_empty_scheduling_fields():
         assert proof["due_date"] is None
         assert proof["due_precision"] is None
         assert proof["mission_complete"] is False
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Complete version 4.1 of the audit report is available.",
+    "Build 12 was released.",
+    "Fix is required.",
+    "Review of the integration is complete.",
+])
+def test_descriptive_sentences_with_action_verb_prefix_remain_references(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("REFERENCE",)
+    assert item.title is None
+    assert item.due_date is None
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Complete the audit report before release.",
+    "Build the next integration milestone.",
+    "Review the version 4.1 audit report.",
+])
+def test_imperative_action_sentences_remain_executable(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("ACTION", "COMMITMENT")
+    assert item.title == raw_text.rstrip(".")
