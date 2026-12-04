@@ -494,14 +494,16 @@ class SessionGatewayTests(unittest.TestCase):
         class AssertionSubclass(SourceAssertion):
             pass
         forged = AssertionSubclass(**vars(self.user_assertion))
+        invoked = []
         def model(receipt):
+            invoked.append(True)
             return GatewayModelOutput(
                 "Subclassed provenance object", (forged,), (),
                 receipt.recovery.corrections,
             )
         with self.assertRaisesRegex(GatewayDenied, "exact SourceAssertion"):
             self.invoke(model=model)
-        self.assertEqual(self.events.count("model"), 1)
+        self.assertEqual(invoked, [True])
         failure = next(iter(self.saved.values()))
         self.assertIn("UNRESOLVED", failure.response_text)
         self.assertEqual(failure.attributions, ())
