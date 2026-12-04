@@ -53,8 +53,7 @@ class AnchorDurabilityTests(unittest.TestCase):
                 opened["name"] = name
                 return fd, name
 
-            with patch.object(bridge.tempfile, "mkstemp", side_effect=capture_mkstemp), \\
-                 patch.object(bridge.os, "fdopen", side_effect=OSError("fdopen failed")):
+            with patch.object(bridge.tempfile, "mkstemp", side_effect=capture_mkstemp), patch.object(bridge.os, "fdopen", side_effect=OSError("fdopen failed")):
                 with self.assertRaisesRegex(OSError, "fdopen failed"):
                     bridge.replace_anchor(anchor, {"mission_id": "mission-A", "head": "b" * 64})
 
