@@ -250,12 +250,23 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
             if not isinstance(result, dict) or result.get("isError"):
                 raise SequentialThinkingError("sequentialthinking-call-failed")
             try:
-                text = "\n".join(item["text"] for item in result["content"] if item.get("type") == "text")
-                accepted = json.loads(text)
-                if (accepted["thoughtNumber"] != index or accepted["thoughtHistoryLength"] != index
+                content = result.get("content")
+                if (not isinstance(content, list)
+                        or any(not isinstance(item, dict) for item in content)):
+                    raise ValueError("invalid content array")
+                text_parts = []
+                for item in content:
+                    if item.get("type") == "text":
+                        if not isinstance(item.get("text"), str):
+                            raise ValueError("invalid text content")
+                        text_parts.append(item["text"])
+                accepted = json.loads("\n".join(text_parts))
+                if (not isinstance(accepted, dict)
+                        or accepted["thoughtNumber"] != index
+                        or accepted["thoughtHistoryLength"] != index
                         or accepted["nextThoughtNeeded"] is not step["nextThoughtNeeded"]):
                     raise ValueError("unexpected sequence")
-            except (TypeError, ValueError, KeyError) as exc:
+            except (TypeError, ValueError, KeyError, IndexError, AttributeError) as exc:
                 raise SequentialThinkingError("invalid-tool-bookkeeping") from exc
             results.append(accepted)
         receipt = ThinkingReceipt(
