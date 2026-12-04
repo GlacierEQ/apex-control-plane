@@ -1,6 +1,6 @@
 # GLACIEREQ APEX RUNTIME STATE
 
-**Purpose:** Runtime state record for the GlacierEQ APEX control-plane startup path.  
+**Purpose:** Runtime state record for GlacierEQ APEX execution and continuity.
 **Primary proactive engine:** removed 2026-10-24 (live-job proof NOT PROVEN); tool catalog: `src/tool_catalog.py`  
 **Read rule:** Re-read this file and `OVERHAUL_NOTES.md` for the current proactive model.
 
@@ -28,39 +28,33 @@ STATE_EVOLUTION  = CURRENT_STATE ⊕ VERIFIED_GAIN
 
 Historical or `canonical` labels are evidence/topology classifications only. They do not control current project direction.
 
-## Mandatory startup sequence
+## Every-turn execution sequence
 
-1. Freeze material mutation.
-2. Consult relevant already-known memory, continuity, current-conversation, and project state before any rediscovery.
-3. Reuse known valid state and identify the nearest valid continuation point. Search or re-open state only for a material delta: unavailable usable state, likely change, source-native verification, conflict resolution, or exact-artifact execution requirements.
-4. Resolve requested referents, existing lineage, dependencies, unfinished work, and the unresolved material delta.
-5. Resolve current Operator intent and target state.
-6. Read this file and `OVERHAUL_NOTES.md` as the current proactive-model surfaces.
-7. Enumerate the tools and connectors actually loaded.
-8. Open current sources required by the task where freshness, exact bytes, conflict resolution, or mutation safety materially requires source-native state.
-9. Validate continuity and Prime Directive receipts.
-10. Validate the APEX Genesis startup receipt.
-11. Run the route; verify or reroute; escalate only a judgment call, an offer/acceptance, a fact only the Operator holds, or a Tier-2 log matter.
+1. Pull current context: original user direction, corrections, continuity, current conversation, and relevant project/provider state.
+2. Preserve and reuse prior valid gains alongside that fresh read. Apparent sufficiency, low complexity, or a short turn never removes the read requirement.
+3. Invoke the real Sequential Thinking capability and use the recovered context to choose intelligent action for the actual objective.
+4. Resolve the action's source identity, dependencies, unfinished work, and existing authorization. Inspect exact current artifacts before a mutation that depends on them.
+5. Execute the authorized work through available tools. A source-bound task or plan can authorize its necessary constituent actions without repeated approval requests.
+6. Verify the actual result, repair defects, and reroute failed operations while preserving unaffected progress.
+7. Write meaningful resulting context to the existing owning continuation record on every turn and verify the stored state. Preserve the outcome, corrections, source links, unfinished work, and next action as applicable.
 
-A failed call is not a completed startup step. Rediscovery of already-known relevant Operator/project state is not progress.
+A failed call is not a successful read or write. Preserve its exact failure and
+use available alternatives. A short or empty-history turn still completes the
+read/action/write cycle; no fabricated fact or empty ceremony is needed.
 
 ## Current proactive model
 
-The entrypoint runs, verifies, or reroutes:
+The direct CLI executes supplied commands. `run_admitted_session` owns the
+controlled model-host read/action/write lifecycle: it calls the live journal,
+applies recovered context, invokes the host action, persists the response, and
+reads it back. A cached recovery object cannot replace a current journal read.
 
-- unresolved required material state -> block material mutation;
-- unresolved continuation -> block restart/replacement mutation;
-- unresolved Operator intent -> block material mutation;
-- missing or stale required continuity -> block;
-- unread pinned operating files -> block;
-- no required tool inventory -> block;
-- missing current-source or repository receipts -> block when required;
-- unresolved contradiction blocker -> block;
-- artificial minimization selected -> block;
-- destructive reduction selected -> block;
-- unsupported action path -> block;
-- unearned execution-state promotion -> block;
-- complete provider-backed startup proof -> allow runtime load.
+Missing retrieval, an incomplete receipt, or a legacy startup checklist never
+creates general permission authority. Recover or route around the affected
+dependency and continue independent authorized work. Actual source ambiguity,
+account restrictions, destructive-action scope, and uncertain provider effects
+remain specific to the operation they affect. Reconcile an uncertain external
+effect before retrying it.
 
 Failure does not authorize mission shrinkage. Repair or reroute.
 
@@ -98,7 +92,10 @@ selected_path.destructive_reduction = false
 verification_plan_bound = true
 ```
 
-Tool access is capability, not project authority. A fresh search is not a prerequisite when relevant usable state is already present; a search or source re-open is justified when it resolves a material unknown, change, contradiction, exact-byte requirement, or source-native verification need.
+Tool access is capability, not project authority. Pull context every turn,
+using the existing owning sources and preserving useful known state. Recover
+additional sources as needed to resolve the full task; do not impose an
+arbitrary context count or shrink the mission to fit a receipt.
 
 ## Truth boundaries
 
@@ -114,7 +111,10 @@ Tool access is capability, not project authority. A fresh search is not a prereq
 
 ## Continuation behavior
 
-When the Operator says `continue`, begin from the latest relevant known state, recover the nearest valid continuation, hydrate only the unresolved or materially changed delta, and resume work. Do not restart or rediscover merely because the execution context is new.
+When the Operator says `continue`, pull the current owning context, recover the
+nearest valid continuation, apply changes and corrections, and resume work.
+Carry prior gains forward instead of restarting completed work. Persist the
+new outcome and exact next action before returning.
 
 Preserve intentionally distinct systems. Preserve prior valid gains. Extend, integrate, or repair them unless the Operator directs a different architecture or evidence shows continuation cannot satisfy the target.
 
@@ -151,4 +151,4 @@ Never commit or place in a boot receipt:
 
 This file records runtime state. It is not original evidence and does not replace source-native verification when current/exact external state materially matters.
 
-**KNOWN STATE → MATERIAL DELTA HYDRATION → CONTINUATION → OPERATOR INTENT → MAXIMUM COHERENT EXECUTION → VERIFY → PRESERVE ⊕ VERIFIED_GAIN.**
+**EVERY TURN: CONTEXT READ → REAL SEQUENTIAL THINKING → INTELLIGENT AUTHORIZED ACTION → VERIFY → CONTEXT WRITE → READBACK → CONTINUE.**

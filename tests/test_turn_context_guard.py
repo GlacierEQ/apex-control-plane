@@ -76,12 +76,23 @@ def test_context_applied_allows_operator_aligned_execution() -> None:
     assert len(decision.receipt_sha256) == 64
 
 
-def test_previously_consulted_context_reused_without_retrieval_ritual() -> None:
+def test_previously_consulted_context_does_not_skip_per_turn_pull() -> None:
     decision = route_turn_context(_receipt(
         retrieval_attempted=False,
         sources_consulted=("source:existing-work",),
         reused_context_refs=("source:existing-work",),
         applied_context_refs=("source:existing-work",),
+    ))
+    assert decision.next_action == "RETRIEVE_CONTEXT_THEN_CONTINUE"
+    assert decision.confidence_mode == "PENDING_CONTEXT_RECOVERY"
+
+
+def test_reuse_and_current_pull_preserve_progress_together() -> None:
+    decision = route_turn_context(_receipt(
+        retrieval_attempted=True,
+        sources_consulted=("source:existing-work", "source:current-turn"),
+        reused_context_refs=("source:existing-work",),
+        applied_context_refs=("source:existing-work", "source:current-turn"),
     ))
     assert decision.next_action == "EXECUTE_OPERATOR_ALIGNED_TURN"
     assert decision.confidence_mode == "CONTEXT_APPLIED"

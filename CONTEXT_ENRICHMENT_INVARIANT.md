@@ -4,9 +4,9 @@
 
 Context-first is an execution invariant and an enrichment transition. It is **not** a permission gate, promotion ladder, or sovereign authority.
 
-For every substantial Operator-directed turn, action, run, bundle, or agent transition:
+For every Operator-directed turn, action, run, bundle, or agent transition:
 
-1. Attempt to recover materially relevant source-bearing context before discretionary action selection when retrieval is available.
+1. Pull current source-bearing context on every turn before discretionary action selection. Reused context supplements this read; it never exempts a turn. Record an actual failed attempt or unavailable route honestly and continue recovery through available alternatives.
 2. Apply recovered context when material; retrieval that does not causally affect cognition is incomplete enrichment.
 3. Bind the recovery attempt, packet, source references, and recovery debt to the work lineage.
 4. Continue coherent execution even when retrieval is partial or unavailable.
@@ -16,6 +16,9 @@ For every substantial Operator-directed turn, action, run, bundle, or agent tran
 8. Treat semantic-memory providers as retrieval/index projections. They do not confer truth authority.
 9. Allow context to be recovered in flight and applied to the next discretionary transition without rewinding already verified gain.
 10. Only actual route-local constraints—provider rejection, missing credentials, destructive-operation authority requirements, or comparable concrete boundaries—may stop the affected route.
+11. Perform intelligent authorized action and write its resulting context on every turn to the existing owning continuation record. Preserve outcomes, corrections, changed state, source references, unresolved work, and the next executable action as applicable.
+12. Verify the write through the owning store. An empty history result still requires a context read and result write; a receipt or checklist alone cannot stand in for either operation.
+13. Proactively capture meaningful long-term facts and preferences with original-source attribution. Do not require a separate remember command or truncate meaning to satisfy a brevity quota.
 
 ## State model
 
@@ -23,10 +26,11 @@ For every substantial Operator-directed turn, action, run, bundle, or agent tran
 hydrated
 degraded
 recovery_pending
-not_applicable
 ```
 
 These are enrichment states, not authorization states.
+The turn itself is never `not_applicable`; the recovered source may honestly
+contain no relevant prior records. That is an observed read result, not a skip.
 
 Forbidden reinterpretations include:
 
@@ -67,7 +71,9 @@ If work must continue before recovery completes, emit `context_recovery_debt` wi
 }
 ```
 
-Either receipt satisfies the lifecycle requirement that context enrichment was accounted for. Only `context_recovery` claims actual recovery.
+Either receipt records what happened during enrichment. Only `context_recovery`
+claims an actual successful read. Neither receipt replaces the live operation
+or the end-of-turn context write and readback.
 
 ## Execution formula
 
