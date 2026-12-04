@@ -314,9 +314,10 @@ def _validate_output(
     _required_text(output.text, "response text")
     if type(output.attributions) is not tuple or type(output.memory_proposals) is not tuple:
         raise GatewayDenied("attributions and proposals must be exact immutable tuples")
-    if (not isinstance(output.corrections_applied, tuple)
+    if (type(output.corrections_applied) is not tuple
+            or any(type(item) is not str for item in output.corrections_applied)
             or output.corrections_applied != tuple(receipt.recovery.corrections)):
-        raise GatewayDenied("recovered corrections were omitted or modified")
+        raise GatewayDenied("recovered corrections were omitted, modified, or noncanonical")
     checked: set[SourceAssertion] = set()
     for assertion in output.attributions:
         _verify_assertion(assertion, resolve_source)
