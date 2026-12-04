@@ -572,3 +572,14 @@ def test_imperative_with_relative_status_clause_remains_executable(raw_text):
     item = build_capture({**CAPTURE, "raw_text": raw_text})
     assert item.categories == ("ACTION", "COMMITMENT")
     assert item.title == raw_text.rstrip(".")
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Review the report which, as noted in the release summary, is available.",
+    "Check the build that, according to the changelog, was released.",
+    "Verify the package who, as the maintainer confirmed, is approved.",
+])
+def test_imperative_relative_status_clause_with_parenthetical_remains_executable(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("ACTION", "COMMITMENT")
+    assert item.title == raw_text.rstrip(".")
