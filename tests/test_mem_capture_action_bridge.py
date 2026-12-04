@@ -561,3 +561,14 @@ def test_imperative_action_sentences_remain_executable(raw_text):
     item = build_capture({**CAPTURE, "raw_text": raw_text})
     assert item.categories == ("ACTION", "COMMITMENT")
     assert item.title == raw_text.rstrip(".")
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Review the report that is available.",
+    "Review the integration which is complete.",
+    "Check the build that was released.",
+])
+def test_imperative_with_relative_status_clause_remains_executable(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("ACTION", "COMMITMENT")
+    assert item.title == raw_text.rstrip(".")
