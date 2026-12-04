@@ -250,6 +250,24 @@ for line in sys.stdin:
             with self.assertRaisesRegex(SequentialThinkingError, 'invalid-tools-list-response'):
                 invoke_sequential_thinking(request)
 
+    def test_malformed_mcp_content_items_are_a_controlled_protocol_failure(self):
+        server = self.root / 'malformed_content.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    method=message['method']
+    result=({'serverInfo':{'name':'sequential-thinking-server','version':'2.2.0'}}
+            if method=='initialize' else {'tools':[{'name':'sequentialthinking'}]}
+            if method=='tools/list' else {'content':[None]})
+    print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}),flush=True)
+''')
+        request = ThinkingRequest('mission:model:session:malformed-content', 'mission', 'session',
+                                  'malformed-content', 'Continue', 'source', '1', (), ())
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'invalid-tool-bookkeeping'):
+                invoke_sequential_thinking(request)
+
     def test_oversized_protocol_line_is_rejected_at_the_read_boundary(self):
         server = self.root / 'oversized_line.py'
         server.write_text('''import json,sys
