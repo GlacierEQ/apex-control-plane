@@ -62,6 +62,17 @@ class AnchorDurabilityTests(unittest.TestCase):
             self.assertFalse(Path(opened["name"]).exists())
             self.assertFalse(anchor.exists())
 
+    def test_cleanup_does_not_use_racy_existence_check(self):
+        with tempfile.TemporaryDirectory() as root:
+            anchor = Path(root) / "mission.json"
+            with patch.object(bridge.os.path, "exists", side_effect=AssertionError("TOCTOU existence check")):
+                bridge.replace_anchor(anchor, {"mission_id": "mission-A", "head": "d" * 64})
+            self.assertEqual(
+                json.loads(anchor.read_text()),
+                {"head": "d" * 64, "mission_id": "d" * 64},
+            )
+            self.assertEqual(anchor.stat().st_mode & 0o777, 0o600)
+
     def test_fchmod_failure_closes_descriptor_and_removes_temporary_file(self):
         with tempfile.TemporaryDirectory() as root:
             parent = Path(root)
