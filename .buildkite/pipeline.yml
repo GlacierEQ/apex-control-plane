@@ -15,6 +15,9 @@ steps:
       test "$actual" = "$BUILDKITE_COMMIT"
       mkdir -p artifacts/buildkite
       python3 --version
+      node --version
+      node -e "if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Sequential Thinking requires Node.js 24 or newer')"
+      npm ci --ignore-scripts --no-audit --no-fund
       python3 -m py_compile src/apex_session_gateway.py src/connector_mission_router.py src/control_plane.py src/model_attractor_defense.py
       python3 -m json.tool config/continuous_control_plane.json >/dev/null
       python3 -m json.tool config/model_attractor_defense_policy.json >/dev/null
@@ -23,3 +26,4 @@ steps:
       PYTHONPATH=src:. python3 -m pytest -q tests/ 2>&1 | tee artifacts/buildkite/proactive-suite.log
       python3 -c "import json; json.dump({'commit': '$BUILDKITE_COMMIT', 'suite': 'proactive', 'log': 'artifacts/buildkite/proactive-suite.log'}, open('artifacts/buildkite/verified-ci-receipt.json', 'w'), sort_keys=True)"
       sha256sum artifacts/buildkite/verified-ci-receipt.json > artifacts/buildkite/SHA256SUMS
+

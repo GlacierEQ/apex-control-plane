@@ -5,6 +5,14 @@ on:
       - 'src/spiral_live_journal.py'
       - 'src/spiral_chat_handoff.py'
       - 'src/apex_runtime_kernel.py'
+      - 'src/apex_session_gateway.py'
+      - 'src/apex_session_gateway_store.py'
+      - 'src/sequential_thinking.py'
+      - 'tests/test_apex_session_gateway.py'
+      - 'tests/test_apex_session_gateway_store.py'
+      - 'tests/test_sequential_thinking_gateway.py'
+      - 'package.json'
+      - 'package-lock.json'
       - 'tests/test_spiral_live_journal.py'
       - 'scripts/chatgpt_context_bridge.py'
       - 'tests/test_chatgpt_context_bridge_cli.py'
@@ -15,6 +23,14 @@ on:
       - 'src/spiral_live_journal.py'
       - 'src/spiral_chat_handoff.py'
       - 'src/apex_runtime_kernel.py'
+      - 'src/apex_session_gateway.py'
+      - 'src/apex_session_gateway_store.py'
+      - 'src/sequential_thinking.py'
+      - 'tests/test_apex_session_gateway.py'
+      - 'tests/test_apex_session_gateway_store.py'
+      - 'tests/test_sequential_thinking_gateway.py'
+      - 'package.json'
+      - 'package-lock.json'
       - 'tests/test_spiral_live_journal.py'
       - 'scripts/chatgpt_context_bridge.py'
       - 'tests/test_chatgpt_context_bridge_cli.py'
@@ -26,6 +42,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - name: Require owner-provisioned read-only Spiral credential
+        shell: bash
+        env:
+          SPIRAL_ENGINE_READ_TOKEN: ${{ secrets.SPIRAL_ENGINE_READ_TOKEN }}
+        run: |
+          if [[ -z "${SPIRAL_ENGINE_READ_TOKEN:-}" ]]; then
+            echo "::error::SPIRAL_ENGINE_READ_TOKEN is unavailable to this workflow run. The repository owner must provision an authorized read-only token for GlacierEQ/spiral-engine; the real cross-process test will not be skipped."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -33,6 +58,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: GlacierEQ/spiral-engine
+          token: ${{ secrets.SPIRAL_ENGINE_READ_TOKEN }}
           ref: ef0d9cd80cf987acc0a864a553d72cec8fe1b9cd
           path: spiral-upstream
           persist-credentials: false
@@ -44,7 +70,13 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install pinned Sequential Thinking MCP
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile, prove real journal, spawn fresh chat processes and execute APEX gate
         run: |
-          PYTHONPATH=src:. python -m py_compile src/spiral_live_journal.py src/apex_session_gateway.py scripts/chatgpt_context_bridge.py tests/test_spiral_live_journal.py tests/test_chatgpt_context_bridge_cli.py tests/test_apex_session_gateway.py
-          SPIRAL_REAL_SOURCE_ROOT=spiral-upstream PYTHONPATH=src:. python -m unittest -v tests.test_spiral_live_journal tests.test_chatgpt_context_bridge_cli tests.test_apex_session_gateway
+          PYTHONPATH=src:. python -m py_compile src/spiral_live_journal.py src/apex_session_gateway.py scripts/chatgpt_context_bridge.py tests/test_spiral_live_journal.py tests/test_chatgpt_context_bridge_cli.py tests/test_apex_session_gateway.py src/sequential_thinking.py tests/test_sequential_thinking_gateway.py
+          SPIRAL_REAL_SOURCE_ROOT=spiral-upstream PYTHONPATH=src:. python -m unittest -v tests.test_spiral_live_journal tests.test_chatgpt_context_bridge_cli tests.test_apex_session_gateway tests.test_apex_session_gateway_store tests.test_sequential_thinking_gateway
