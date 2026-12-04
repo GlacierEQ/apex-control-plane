@@ -118,8 +118,8 @@ class GatewayCheckpointStore:
         if (len(parts) != 4 or any(not part.strip() for part in parts)
                 or parts[0] != self.mission_id):
             raise GatewayStoreDenied("operation mission mismatch or ambiguous key")
-        if parts[1] not in {"model", "thinking", "attempt"}:
-            raise GatewayStoreDenied("only model, thinking or attempt identities can be reserved by this store")
+        if parts[1] not in {"model", "thinking", "attempt", "context"}:
+            raise GatewayStoreDenied("unsupported context, thinking, attempt or model reservation identity")
 
     def reserve(self, operation_key: str) -> bool:
         """Atomically insert-if-absent BEFORE the model callback."""
