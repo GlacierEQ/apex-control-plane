@@ -118,8 +118,10 @@ def replace_anchor(path, content):
                 os.close(fd)
             except OSError:
                 pass
-        if os.path.exists(name):
+        try:
             os.unlink(name)
+        except FileNotFoundError:
+            pass
 
 def locations(base, mission):
     slug = hashlib.sha256(mission.encode()).hexdigest()[:32]
