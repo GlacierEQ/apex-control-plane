@@ -552,7 +552,7 @@ class SessionGatewayTests(unittest.TestCase):
         failure = next(iter(self.saved.values()))
         self.assertIn("UNRESOLVED", failure.response_text)
         self.assertEqual(failure.memory_proposals, ())
-        self.assertEqual(failure.memory_authority, "NONE")
+        self.assertEqual(failure.memory_authority, "SOURCE_CANDIDATE_ONLY")
 
 
 if __name__ == "__main__":
