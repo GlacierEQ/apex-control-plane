@@ -40,6 +40,29 @@ class AnchorDurabilityTests(unittest.TestCase):
             )
             self.assertEqual(anchor.stat().st_mode & 0o777, 0o600)
 
+    def test_fdopen_failure_closes_descriptor_and_removes_temporary_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root)
+            anchor = parent / "mission.json"
+            real_mkstemp = tempfile.mkstemp
+            opened = {}
+
+            def capture_mkstemp(*args, **kwargs):
+                fd, name = real_mkstemp(*args, **kwargs)
+                opened["fd"] = fd
+                opened["name"] = name
+                return fd, name
+
+            with patch.object(bridge.tempfile, "mkstemp", side_effect=capture_mkstemp), \\
+                 patch.object(bridge.os, "fdopen", side_effect=OSError("fdopen failed")):
+                with self.assertRaisesRegex(OSError, "fdopen failed"):
+                    bridge.replace_anchor(anchor, {"mission_id": "mission-A", "head": "b" * 64})
+
+            with self.assertRaises(OSError):
+                os.fstat(opened["fd"])
+            self.assertFalse(Path(opened["name"]).exists())
+            self.assertFalse(anchor.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
