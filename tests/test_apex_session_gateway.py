@@ -522,5 +522,20 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(failure.memory_proposals, ())
 
 
+    def test_corrections_applied_tuple_subclass_is_rejected(self):
+        class CorrectionsSubclass(tuple):
+            pass
+        def model(receipt):
+            return GatewayModelOutput(
+                "Subclassed correction container", (), (),
+                CorrectionsSubclass(receipt.recovery.corrections),
+            )
+        with self.assertRaisesRegex(GatewayDenied, "noncanonical"):
+            self.invoke(model=model)
+        failure = next(iter(self.saved.values()))
+        self.assertIn("UNRESOLVED", failure.response_text)
+        self.assertEqual(failure.corrections_applied, ())
+
+
 if __name__ == "__main__":
     unittest.main()
