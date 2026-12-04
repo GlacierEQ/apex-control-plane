@@ -60,76 +60,129 @@ def execute_with_recovered_context(
     execute: Callable[[AdmissionReceipt], Any],
     apply_context: Callable[[Any], ContextApplication] | None,
     fact_keys: Sequence[str] = (),
+    before_execute: Callable[[], bool] | None = None,
 ) -> Any:
-    """Pull current context, apply it, then execute on every invocation.
+    """Recover, apply, then execute -- all from host-supplied objects.
 
-    Call the host journal's ``recover(session, mission)`` on every turn,
-    including a first turn or a turn with no historical facts. A cached Recovery
-    object or ``recovery`` attribute cannot substitute for that live read.
-    An empty result still identifies the consulted source in ``source_ref``.
+    The journal supplies recovery through a ``recover(session, mission)``
+    method, a ``recovery`` attribute, or by being a Recovery itself.
+    This replaces the deleted admission module with a local, minimal
+    equivalent; it does not resurrect that module.
     """
+    if type(expected_mission_id) is not str or not expected_mission_id.strip():
+        raise GatewayDenied("expected_mission_id must be exact nonempty text")
+    if type(chat_session_id) is not str or not chat_session_id.strip():
+        raise GatewayDenied("chat_session_id must be exact nonempty text")
     # Explicitly requested fact keys must be recovered, not silently dropped.
-    # Reused state can be included by the journal, but cannot skip this read.
+    # This bridge accepts already-admitted Recovery snapshots as well as hosts
+    # with a fact-key-aware journal recovery method.
     if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
         raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
-    if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
+    if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    recover = getattr(journal, "recover", None)
-    if not callable(recover):
-        raise GatewayDenied("live journal.recover callback required on every turn")
-    if requested_facts:
-        try:
-            recovery = recover(chat_session_id, expected_mission_id,
-                               fact_keys=requested_facts)
-        except TypeError as exc:
-            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
+    if isinstance(journal, Recovery):
+        recovery = journal
+    elif hasattr(journal, "recover"):
+        if requested_facts:
+            try:
+                recovery = journal.recover(chat_session_id, expected_mission_id,
+                                           fact_keys=requested_facts)
+            except TypeError as exc:
+                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
+        else:
+            recovery = journal.recover(chat_session_id, expected_mission_id)
+    elif hasattr(journal, "recovery"):
+        recovery = journal.recovery
     else:
-        recovery = recover(chat_session_id, expected_mission_id)
-    if not isinstance(recovery, Recovery):
-        raise GatewayDenied("recovered context must be a Recovery")
-    if recovery.mission_id != expected_mission_id:
+        raise GatewayDenied("journal supplies no recoverable context")
+    if type(recovery) is not Recovery:
+        raise GatewayDenied("recovered context must be an exact Recovery")
+    # Snapshot exact built-in primitives before any host callback. Frozen
+    # dataclasses and tuple subclasses are not immutable trust boundaries.
+    if (
+        type(recovery.mission_id) is not str
+        or type(recovery.source_ref) is not str
+        or type(recovery.cursor) is not str
+        or type(recovery.material_context_found) is not bool
+        or type(recovery.corrections) is not tuple
+        or type(recovery.facts) is not tuple
+        or any(type(item) is not str for item in recovery.corrections)
+        or any(type(item) is not str for item in recovery.facts)
+    ):
+        raise GatewayDenied("recovered context must have immutable typed source bindings")
+    trusted_bindings = (
+        recovery.mission_id, recovery.source_ref, recovery.cursor,
+        recovery.corrections, recovery.facts, recovery.material_context_found,
+    )
+    if trusted_bindings[0] != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
-    if not isinstance(recovery.source_ref, str) or not recovery.source_ref.strip():
-        raise GatewayDenied("context pull must identify the consulted source, including empty results")
-    if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
+    if trusted_bindings[2].strip() and not trusted_bindings[1].strip():
+        raise GatewayDenied("cursor-bearing recovery requires a nonempty source anchor")
+    if requested_facts and not set(requested_facts).issubset(set(trusted_bindings[4])):
         raise GatewayDenied("requested fact_keys were not recovered from this mission")
     # An empty fresh mission has no historical context to apply. A recovered
-    # correction/fact OR a resumable checkpoint cursor is material even when
-    # a caller mislabels the flag false. Otherwise cursor-only continuity can
-    # bypass application and execute with stale runtime context.
-    if not isinstance(recovery.cursor, str):
-        raise GatewayDenied("recovered cursor must be text")
-    material = bool(recovery.material_context_found or recovery.corrections
-                    or recovery.facts or recovery.cursor.strip())
+    # correction/fact is material even when a caller mislabels the flag false.
+    # A genuine resume cursor is material even when the host sets its flag
+    # false. Unlike a source ref, the cursor cannot denote just a new mission.
+    material = bool(
+        trusted_bindings[5] or trusted_bindings[2].strip()
+        or trusted_bindings[3] or trusted_bindings[4]
+    )
     application = None
+    if material and not callable(apply_context):
+        raise GatewayDenied("historical context application callback required")
+    # Reserve the operation after source validation but BEFORE any context
+    # callback can produce a host-side effect. A failed later step remains
+    # reserved for explicit reconciliation; retries cannot reapply blindly.
+    if before_execute is not None:
+        if not callable(before_execute):
+            raise GatewayDenied("before_execute must be callable")
+        try:
+            reserved = before_execute()
+        except GatewayDenied:
+            raise
+        except Exception as exc:
+            raise GatewayDenied("durable pre-application reservation unavailable") from exc
+        if reserved is not True:
+            raise GatewayDenied("operation already reserved; reconcile before replay")
     if material:
-        if not callable(apply_context):
-            raise GatewayDenied("historical context application callback required")
-        application = apply_context(recovery)
-        if not isinstance(application, ContextApplication):
-            raise GatewayDenied("context application must be a ContextApplication")
-        if (not isinstance(application.application_ref, str)
-                or not application.application_ref.strip()
-                or application.mission_id != recovery.mission_id
-                or application.source_ref != recovery.source_ref
-                or application.cursor != recovery.cursor
-                or not isinstance(application.corrections, tuple)
-                or not isinstance(application.facts, tuple)
-                or application.corrections != recovery.corrections
-                or application.facts != recovery.facts):
+        # Give the callback an isolated copy, never the journal-owned object.
+        application_recovery = Recovery(*trusted_bindings)
+        application = apply_context(application_recovery)
+        if (
+            application_recovery.mission_id, application_recovery.source_ref,
+            application_recovery.cursor, application_recovery.corrections,
+            application_recovery.facts, application_recovery.material_context_found,
+        ) != trusted_bindings:
+            raise GatewayDenied("context application callback mutated recovered source bindings")
+        if type(application) is not ContextApplication:
+            raise GatewayDenied("context application must be an exact ContextApplication")
+        if (
+            type(application.mission_id) is not str
+            or type(application.source_ref) is not str
+            or type(application.cursor) is not str
+            or type(application.corrections) is not tuple
+            or type(application.facts) is not tuple
+            or any(type(item) is not str for item in application.corrections)
+            or any(type(item) is not str for item in application.facts)
+            or type(application.application_ref) is not str
+            or not application.application_ref.strip()
+            or (application.mission_id, application.source_ref, application.cursor,
+                application.corrections, application.facts)
+               != trusted_bindings[:5]
+        ):
             raise GatewayDenied("source-matched context application receipt required")
     receipt = AdmissionReceipt(
-        mission_id=recovery.mission_id,
+        mission_id=trusted_bindings[0],
         chat_session_id=chat_session_id,
-        source_ref=recovery.source_ref,
-        cursor=recovery.cursor,
-        recovery=recovery,
+        source_ref=trusted_bindings[1],
+        cursor=trusted_bindings[2],
+        recovery=Recovery(*trusted_bindings),
         application_ref=application.application_ref if application else "",
         application=application,
     )
     return execute(receipt)
-
 
 class GatewayDenied(RuntimeError):
     """The host cannot certify provenance or durable continuation."""
@@ -512,8 +565,13 @@ def run_admitted_session(
         write_context(receipt, output)
         return output
 
+    # Reserve context application independently from the later model/action
+    # reservation. An uncertain application cannot be blindly replayed, while
+    # the action identity remains unconsumed until Sequential Thinking succeeds.
+    context_key = ":".join((mission, "context", session, turn))
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
         apply_context=apply_context,
+        before_execute=lambda: reserve(context_key),
     )
