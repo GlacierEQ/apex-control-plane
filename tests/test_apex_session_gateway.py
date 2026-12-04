@@ -543,5 +543,70 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.reservations, set())
 
 
+    def test_source_assertion_subclass_cannot_cross_provenance_boundary(self):
+        class AssertionSubclass(SourceAssertion):
+            pass
+        forged = AssertionSubclass(**vars(self.user_assertion))
+        invoked = []
+        def model(receipt):
+            invoked.append(True)
+            return GatewayModelOutput(
+                "Subclassed provenance object", (forged,), (),
+                receipt.recovery.corrections,
+            )
+        with self.assertRaisesRegex(GatewayDenied, "exact SourceAssertion"):
+            self.invoke(model=model)
+        self.assertEqual(invoked, [True])
+        failure = next(iter(self.saved.values()))
+        self.assertIn("UNRESOLVED", failure.response_text)
+        self.assertEqual(failure.attributions, ())
+
+    def test_gateway_model_output_subclass_cannot_bypass_exact_schema(self):
+        class OutputSubclass(GatewayModelOutput):
+            pass
+        def model(receipt):
+            return OutputSubclass(
+                "Subclassed model output", (), (), receipt.recovery.corrections,
+            )
+        with self.assertRaisesRegex(GatewayDenied, "exact structured gateway output"):
+            self.invoke(model=model)
+        failure = next(iter(self.saved.values()))
+        self.assertIn("UNRESOLVED", failure.response_text)
+        self.assertEqual(failure.memory_proposals, ())
+
+
+    def test_corrections_applied_tuple_subclass_is_rejected(self):
+        class CorrectionsSubclass(tuple):
+            pass
+        def model(receipt):
+            return GatewayModelOutput(
+                "Subclassed correction container", (), (),
+                CorrectionsSubclass(receipt.recovery.corrections),
+            )
+        with self.assertRaisesRegex(GatewayDenied, "noncanonical"):
+            self.invoke(model=model)
+        failure = next(iter(self.saved.values()))
+        self.assertIn("UNRESOLVED", failure.response_text)
+        self.assertEqual(failure.attributions, ())
+        self.assertEqual(failure.memory_proposals, ())
+
+
+    def test_memory_proposal_subclass_cannot_cross_candidate_boundary(self):
+        class ProposalSubclass(MemoryProposal):
+            pass
+        forged = ProposalSubclass("user_fact", self.user_assertion)
+        def model(receipt):
+            return GatewayModelOutput(
+                "Subclassed memory proposal", (self.user_assertion,),
+                (forged,), receipt.recovery.corrections,
+            )
+        with self.assertRaisesRegex(GatewayDenied, "exact MemoryProposal"):
+            self.invoke(model=model)
+        failure = next(iter(self.saved.values()))
+        self.assertIn("UNRESOLVED", failure.response_text)
+        self.assertEqual(failure.memory_proposals, ())
+        self.assertEqual(failure.memory_authority, "SOURCE_CANDIDATE_ONLY")
+
+
 if __name__ == "__main__":
     unittest.main()
