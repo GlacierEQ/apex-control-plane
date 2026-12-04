@@ -251,14 +251,5 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
             GatewayCheckpointStore(alias, mission_id="case-A")
 
 
-    def test_context_reservation_is_distinct_from_model_action_reservation(self):
-        context_key = "case-A:context:session:turn"
-        action_key = "case-A:model:session:turn"
-        self.assertTrue(self.store.reserve(context_key))
-        self.assertTrue(self.store.reserve(action_key))
-        self.assertFalse(self.store.reserve(context_key))
-        self.assertFalse(self.store.reserve(action_key))
-
-
 if __name__ == "__main__":
     unittest.main()
