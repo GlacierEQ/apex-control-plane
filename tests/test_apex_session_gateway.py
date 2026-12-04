@@ -7,10 +7,16 @@ import hashlib
 import unittest
 
 from src.apex_session_gateway import (
-    GatewayDenied, OriginRecord, SourceAssertion, MemoryProposal,
-    GatewayModelOutput, ContinuationEnvelope, run_admitted_session,
+    ContextApplication,
+    ContinuationEnvelope,
+    GatewayDenied,
+    GatewayModelOutput,
+    MemoryProposal,
+    OriginRecord,
+    Recovery,
+    SourceAssertion,
+    run_admitted_session,
 )
-from src.apex_session_gateway import ContextApplication, Recovery
 
 
 class ExistingJournal:
@@ -22,6 +28,36 @@ class ExistingJournal:
 class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
     pass
+
+
+class InMemoryContextApplicationStore:
+    """Test adapter; SQLite durability is exercised in the store integration suite."""
+    def __init__(self):
+        self.records = {}
+
+    def apply_context_once(self, key, recovery, apply_context, reconcile_context=None):
+        snapshot = (recovery.mission_id, recovery.source_ref, recovery.cursor,
+                    recovery.corrections, recovery.facts)
+        current = self.records.get(key)
+        if current is not None:
+            if current[0] != snapshot:
+                raise GatewayDenied("context snapshot changed")
+            if current[1] == "APPLIED":
+                return current[2]
+            if not callable(reconcile_context):
+                raise GatewayDenied("prior context application requires reconciliation")
+            application = reconcile_context(recovery, {"state": current[1]})
+            if application is None:
+                raise GatewayDenied("context remains uncertain")
+        else:
+            self.records[key] = (snapshot, "RESERVED", None)
+            try:
+                application = apply_context(recovery)
+            except Exception:
+                self.records[key] = (snapshot, "UNCERTAIN", None)
+                raise
+        self.records[key] = (snapshot, "APPLIED", application)
+        return application
 
 
 class RecoveryJournal:
@@ -52,6 +88,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events = []
         self.reservations = set()
         self.saved = {}
+        self.context_store = InMemoryContextApplicationStore()
         self.sources = {
             "original:user:middle": OriginRecord("user", USER_MIDDLE.encode("utf-8")),
             "original:assistant:first": OriginRecord("assistant", ASSISTANT_FIRST.encode("utf-8")),
@@ -108,6 +145,7 @@ class SessionGatewayTests(unittest.TestCase):
             reserve=self.reserve,
             persist=persist if persist is not None else self.persist,
             readback=readback if readback is not None else self.readback,
+            context_store=self.context_store,
         )
 
     def test_context_application_must_match_recovered_source_before_reservation(self):
@@ -132,9 +170,10 @@ class SessionGatewayTests(unittest.TestCase):
                 self.events.clear()
                 self.reservations.clear()
                 self.saved.clear()
+                self.context_store.records.clear()
                 values = dict(base)
                 values[field] = bad
-                def wrong_application(_recovery):
+                def wrong_application(_recovery, values=values):
                     self.events.append("apply")
                     return ContextApplication(**values)
                 with self.assertRaisesRegex(GatewayDenied, "application|source|cursor|correction|fact"):
@@ -217,6 +256,19 @@ class SessionGatewayTests(unittest.TestCase):
                 expected_mission_id="case-A", apply_context=None,
                 execute=lambda _: self.fail("executor must not run"),
             )
+
+    def test_material_context_requires_durable_application_store_before_thinking_or_model(self):
+        with self.assertRaisesRegex(GatewayDenied, "durable context-application store"):
+            run_admitted_session(
+                journal=ExistingJournal(), chat_session_id="new-session-1",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                invocation_id="turn-without-context-store", apply_context=self.apply,
+                invoke_model=self.model, resolve_source=self.sources.__getitem__,
+                reserve=self.reserve, persist=self.persist, readback=self.readback,
+            )
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.reservations, set())
+        self.assertEqual(self.saved, {})
 
     def test_recovered_context_without_application_denied_before_reservation(self):
         with self.assertRaisesRegex(GatewayDenied, "historical context application"):
@@ -316,7 +368,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "reserve", "persist", "readback"])
+        self.assertEqual(self.events, ["reserve", "reserve", "persist", "readback"])
         self.assertEqual(len(self.saved), 2)
         attempts = [saved for key, saved in self.saved.items() if ":attempt:" in key]
         self.assertEqual(len(attempts), 1)
@@ -342,8 +394,9 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.events, [])
 
     def test_cached_snapshot_or_attribute_cannot_replace_a_turn_context_pull(self):
-        from src.apex_session_gateway import execute_with_recovered_context
         from types import SimpleNamespace
+
+        from src.apex_session_gateway import execute_with_recovered_context
         snapshot = Recovery("case-A", "source:cached", "cursor-1")
         for journal in (snapshot, SimpleNamespace(recovery=snapshot), SimpleNamespace(recover=None)):
             with self.subTest(journal=type(journal).__name__):
@@ -456,7 +509,7 @@ class SessionGatewayTests(unittest.TestCase):
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
         self.assertEqual(self.events, ["apply", "reserve", "model", "persist", "readback",
-                                       "apply", "reserve", "reserve", "persist", "readback"])
+                                       "reserve", "reserve", "persist", "readback"])
         self.assertEqual(self.events.count("model"), 1)
 
     def test_recovered_context_is_an_exact_builtin_snapshot(self):

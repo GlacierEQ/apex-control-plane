@@ -6,16 +6,21 @@ requires provider-backed callbacks for reservation, persistence, and readback.
 """
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
-import json
-from typing import Any, Callable, Sequence
+from typing import Any
 from uuid import uuid4
 
 from .sequential_thinking import (
-    ThinkingReceipt, ThinkingRequest, SequentialThinkingError,
-    invoke_sequential_thinking, verify_receipt,
+    SequentialThinkingError,
+    ThinkingReceipt,
+    ThinkingRequest,
+    invoke_sequential_thinking,
+    verify_receipt,
 )
+
 
 @dataclass(frozen=True)
 class Recovery:
@@ -394,6 +399,8 @@ def run_admitted_session(
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    context_store: Any = None,
+    reconcile_context_application: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None,
     current_request: str = "",
     decision_summaries: Sequence[str] = (),
 ) -> GatewayModelOutput:
@@ -561,8 +568,35 @@ def run_admitted_session(
         write_context(receipt, output)
         return output
 
+    def apply_context_once(recovery: Recovery) -> ContextApplication:
+        method = getattr(context_store, "apply_context_once", None)
+        if not callable(method):
+            raise GatewayDenied(
+                "material context requires a durable context-application store and receipt readback"
+            )
+        snapshot_payload = {
+            "mission_id": recovery.mission_id, "source_ref": recovery.source_ref,
+            "cursor": recovery.cursor, "corrections": list(recovery.corrections),
+            "facts": list(recovery.facts),
+            "material_context_found": recovery.material_context_found,
+        }
+        snapshot_digest = sha256(json.dumps(
+            snapshot_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")).hexdigest()[:24]
+        # A changed live source snapshot is a distinct application identity;
+        # the same snapshot on a retry reuses its APPLIED receipt.
+        context_key = ":".join((mission, "context", session, turn + "--" + snapshot_digest))
+        try:
+            return method(context_key, recovery, apply_context, reconcile_context_application)
+        except GatewayDenied:
+            raise
+        except Exception as exc:
+            raise GatewayDenied(
+                "context application did not reach a verified durable APPLIED receipt; reconcile before retry"
+            ) from exc
+
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=apply_context_once if callable(apply_context) else None,
     )

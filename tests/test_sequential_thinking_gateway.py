@@ -1,25 +1,34 @@
 """Actual MCP integration plus isolated transport-failure tests for the turn path."""
 import json
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
-from time import monotonic
 import unittest
+from dataclasses import asdict
+from pathlib import Path
+from time import monotonic
 from unittest.mock import patch
 
 from src.apex_session_gateway import (
-    ContextApplication, GatewayModelOutput, GatewayThinkingUnavailable,
+    ContextApplication,
+    GatewayModelOutput,
     GatewayReconciliationRequired,
-    Recovery, run_admitted_session,
+    GatewayThinkingUnavailable,
+    Recovery,
+    run_admitted_session,
 )
 from src.apex_session_gateway_store import GatewayCheckpointStore
-from dataclasses import asdict
 from src.sequential_thinking import (
-    SERVER_NAME, SERVER_VERSION, ThinkingReceipt, ThinkingRequest,
-    SequentialThinkingError, invoke_sequential_thinking, verify_receipt,
-    _arguments, _digest,
+    SERVER_NAME,
+    SERVER_VERSION,
+    SequentialThinkingError,
+    ThinkingReceipt,
+    ThinkingRequest,
+    _arguments,
+    _digest,
+    invoke_sequential_thinking,
+    verify_receipt,
 )
 
 
@@ -73,6 +82,7 @@ class SequentialGatewayIntegrationTests(unittest.TestCase):
             apply_context=self.apply, invoke_model=model or self.model,
             resolve_source=lambda _: None, reserve=self.store.reserve,
             persist=self.persist, readback=self.readback,
+            context_store=self.store,
         )
 
     def test_real_mcp_runs_between_fresh_context_and_action_on_brief_followup(self):

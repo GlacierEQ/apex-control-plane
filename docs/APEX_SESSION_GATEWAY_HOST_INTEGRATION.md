@@ -135,10 +135,20 @@ output = run_admitted_session(
     reserve=store.reserve,
     persist=store.persist,
     readback=store.readback,
+    context_store=store,
+    reconcile_context_application=host_fresh_context_application_readback,
 )
 ```
 
-The above placeholders are obligations of the **real host**, not automatically
+`context_store` persists a separate context identity and receipt. A new
+reservation may call `apply_context`; an existing APPLIED receipt is reused
+only for the identical recovered snapshot. Existing RESERVED/UNCERTAIN states
+require `reconcile_context_application` to perform a fresh provider-side
+readback and return a source-matched `ContextApplication`; the gateway never
+blindly reapplies an ambiguous context effect. The model/action reservation
+remains separate and occurs only after Sequential Thinking succeeds.
+
+The above callbacks are obligations of the **real host**, not automatically
 resolved by GitHub code. The host must avoid sending messages before
 `run_admitted_session` returns successfully. A host that invokes its model
 outside this gateway bypasses enforcement.
