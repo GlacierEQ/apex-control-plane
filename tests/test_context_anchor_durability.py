@@ -1,0 +1,67 @@
+"""Crash-durability contract for authenticated anchor replacement."""
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import chatgpt_context_bridge as bridge
+
+
+class AnchorDurabilityTests(unittest.TestCase):
+    def test_anchor_file_and_parent_directory_are_fsynced_in_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root)
+            anchor = parent / "mission.json"
+            events = []
+            real_fsync = os.fsync
+            real_replace = os.replace
+
+            def observed_fsync(fd):
+                is_directory = stat.S_ISDIR(os.fstat(fd).st_mode)
+                events.append("directory_fsync" if is_directory else "file_fsync")
+                return real_fsync(fd)
+
+            def observed_replace(source, destination):
+                result = real_replace(source, destination)
+                events.append("replace")
+                return result
+
+            with patch.object(bridge.os, "fsync", side_effect=observed_fsync), \
+                 patch.object(bridge.os, "replace", side_effect=observed_replace):
+                bridge.replace_anchor(anchor, {"mission_id": "mission-A", "head": "a" * 64})
+
+            self.assertEqual(events, ["file_fsync", "replace", "directory_fsync"])
+            self.assertEqual(
+                json.loads(anchor.read_text()),
+                {"head": "a" * 64, "mission_id": "mission-A"},
+            )
+            self.assertEqual(anchor.stat().st_mode & 0o777, 0o600)
+
+    def test_fdopen_failure_closes_descriptor_and_removes_temporary_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root)
+            anchor = parent / "mission.json"
+            real_mkstemp = tempfile.mkstemp
+            opened = {}
+
+            def capture_mkstemp(*args, **kwargs):
+                fd, name = real_mkstemp(*args, **kwargs)
+                opened["fd"] = fd
+                opened["name"] = name
+                return fd, name
+
+            with patch.object(bridge.tempfile, "mkstemp", side_effect=capture_mkstemp), patch.object(bridge.os, "fdopen", side_effect=OSError("fdopen failed")):
+                with self.assertRaisesRegex(OSError, "fdopen failed"):
+                    bridge.replace_anchor(anchor, {"mission_id": "mission-A", "head": "b" * 64})
+
+            with self.assertRaises(OSError):
+                os.fstat(opened["fd"])
+            self.assertFalse(Path(opened["name"]).exists())
+            self.assertFalse(anchor.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
