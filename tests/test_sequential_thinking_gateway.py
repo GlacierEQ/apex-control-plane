@@ -15,8 +15,11 @@ from src.apex_session_gateway import (
     Recovery, run_admitted_session,
 )
 from src.apex_session_gateway_store import GatewayCheckpointStore
+from dataclasses import asdict
 from src.sequential_thinking import (
-    ThinkingRequest, SequentialThinkingError, invoke_sequential_thinking,
+    SERVER_NAME, SERVER_VERSION, ThinkingReceipt, ThinkingRequest,
+    SequentialThinkingError, invoke_sequential_thinking, verify_receipt,
+    _arguments, _digest,
 )
 
 
@@ -267,6 +270,49 @@ for line in sys.stdin:
         with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
             with self.assertRaisesRegex(SequentialThinkingError, 'invalid-tool-bookkeeping'):
                 invoke_sequential_thinking(request)
+
+    def test_boolean_sequence_counters_are_rejected_by_mcp_parser(self):
+        server = self.root / 'boolean_counters.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    method=message['method']
+    accepted={'thoughtNumber':True,'thoughtHistoryLength':True,
+              'totalThoughts':1,'nextThoughtNeeded':False}
+    result=({'serverInfo':{'name':'sequential-thinking-server','version':'2.2.0'}}
+            if method=='initialize' else {'tools':[{'name':'sequentialthinking'}]}
+            if method=='tools/list' else {'content':[{'type':'text','text':json.dumps(accepted)}]})
+    print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}),flush=True)
+''')
+        request = ThinkingRequest(
+            'mission:model:session:boolean-counters', 'mission', 'session',
+            'boolean-counters', 'Continue', 'source', '1', (), (),
+            decision_summaries=('One step only.',),
+        )
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'invalid-tool-bookkeeping'):
+                invoke_sequential_thinking(request)
+
+    def test_receipt_verifier_rejects_boolean_sequence_counters(self):
+        request = ThinkingRequest(
+            'mission:model:session:boolean-receipt', 'mission', 'session',
+            'boolean-receipt', 'Continue', 'source', '1', (), (),
+            decision_summaries=('One step only.',),
+        )
+        receipt = ThinkingReceipt(
+            tool='sequentialthinking', server_name=SERVER_NAME,
+            server_version=SERVER_VERSION, invocation_ref='mcp-invocation:test',
+            completed_at='2026-12-03T00:00:00+00:00',
+            request_sha256=_digest(asdict(request)),
+            input_sha256=_digest(_arguments(request)), accepted_steps=(1,),
+            results_json=json.dumps([{
+                'thoughtNumber': True, 'thoughtHistoryLength': True,
+                'totalThoughts': 1, 'nextThoughtNeeded': False,
+            }]),
+        )
+        with self.assertRaisesRegex(SequentialThinkingError, 'incomplete-tool-sequence'):
+            verify_receipt(request, receipt)
 
     def test_oversized_protocol_line_is_rejected_at_the_read_boundary(self):
         server = self.root / 'oversized_line.py'
