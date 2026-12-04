@@ -3,7 +3,7 @@
 -- memory_organized_bulk_read_v1_uuid_cursor_fix_20261124.
 -- Production readback: first general page 1498 records / 1,999,718 bytes,
 -- second page 1499, zero ID overlap and zero content/source-hash mismatch.
--- Case 1FDV-23-0001009: 389 records, zero cross-case;
+-- Case CASE-REDACTED-0000000: 389 records, zero cross-case;
 -- multi-case index: 457 pointers with zero full-content leakage.
 -- Checkpoint index: 2599 pointers / 1,999,507 bytes, no content leakage.
 -- Anonymous/authenticated EXECUTE false; service_role EXECUTE true.

@@ -103,7 +103,7 @@ errors = 829 collected. Delta +47 passed = 17 continuous + 20 gateway
 
 ## What this rebuild does not do
 
-- No Tier-2 log instrument, NEX/1FDV casework, or job pipeline file
+- No Tier-2 log instrument, NEX/CASE casework, or job pipeline file
   was touched.
 - No harvest figure that failed verification was adopted.
 - No other repository was force-pushed or history-rewritten.

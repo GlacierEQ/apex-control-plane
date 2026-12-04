@@ -12,7 +12,7 @@
     "source": "epicenter + epistemic-gate (APEX canonical)",
     "levels": {
       "L0": "Presence — direct observation. A fact recorded because it was observed, with no inference. (e.g., 'GitHub event of type deployment_status received at 2026-09-13T04:01:00Z with state=success')",
-      "L1": "Structure — organized, classified, extracted conclusion. A single inference from L0 facts. (e.g., 'Deployment to prod in repo GlacierEQ/1FDV succeeded')",
+      "L1": "Structure — organized, classified, extracted conclusion. A single inference from L0 facts. (e.g., 'Deployment to prod in repo GlacierEQ/CASE succeeded')",
       "L2": "Verified behavior — empirically confirmed by an independent source. (e.g., 'Deployment to prod succeeded AND health check endpoint /healthz returned 200 within 30s')",
       "L3": "Reproducible process — same conclusion pattern observed 3+ times for the same repo + concern within 30 days.",
       "L4": "Predictive model — this conclusion has correctly predicted an outcome 3+ times (e.g., 'CI green → deployment succeeds' held 3/3 times).",

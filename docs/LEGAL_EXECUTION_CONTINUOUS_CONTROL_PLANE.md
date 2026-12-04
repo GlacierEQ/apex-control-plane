@@ -99,4 +99,4 @@ The state must remain source-driven: no acknowledgement, tracking number, invest
 
 ## Continuous watch
 
-The hourly `1FDV Control Plane Watch` reads this state first, checks the exact referral provider references, ingests only genuinely new source events, reconciles commitments, and notifies only on material state change or required operator action.
+The hourly `CASE Control Plane Watch` reads this state first, checks the exact referral provider references, ingests only genuinely new source events, reconciles commitments, and notifies only on material state change or required operator action.

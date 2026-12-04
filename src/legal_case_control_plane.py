@@ -60,7 +60,7 @@ def validate_case_policy(policy: dict[str, Any]) -> None:
     if policy.get("status") != "ACTIVE":
         errors.append("case policy must be ACTIVE")
     if policy.get("case_id") != "CASE-REDACTED-0000000":
-        errors.append("1FDV case identity binding missing")
+        errors.append("CASE case identity binding missing")
     if policy.get("engine") != "JACK_THE_RIPPER_CASEBUILDER":
         errors.append("Jack Casebuilder engine binding missing")
 
