@@ -538,5 +538,22 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(failure.memory_proposals, ())
 
 
+    def test_memory_proposal_subclass_cannot_cross_candidate_boundary(self):
+        class ProposalSubclass(MemoryProposal):
+            pass
+        forged = ProposalSubclass("user_fact", self.user_assertion)
+        def model(receipt):
+            return GatewayModelOutput(
+                "Subclassed memory proposal", (self.user_assertion,),
+                (forged,), receipt.recovery.corrections,
+            )
+        with self.assertRaisesRegex(GatewayDenied, "exact MemoryProposal"):
+            self.invoke(model=model)
+        failure = next(iter(self.saved.values()))
+        self.assertIn("UNRESOLVED", failure.response_text)
+        self.assertEqual(failure.memory_proposals, ())
+        self.assertEqual(failure.memory_authority, "NONE")
+
+
 if __name__ == "__main__":
     unittest.main()
