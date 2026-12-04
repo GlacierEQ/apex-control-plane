@@ -69,7 +69,7 @@ class AnchorDurabilityTests(unittest.TestCase):
                 bridge.replace_anchor(anchor, {"mission_id": "mission-A", "head": "d" * 64})
             self.assertEqual(
                 json.loads(anchor.read_text()),
-                {"head": "d" * 64, "mission_id": "d" * 64},
+                {"head": "d" * 64, "mission_id": "mission-A"},
             )
             self.assertEqual(anchor.stat().st_mode & 0o777, 0o600)
 
