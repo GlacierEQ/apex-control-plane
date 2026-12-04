@@ -139,8 +139,8 @@ class SessionGatewayTests(unittest.TestCase):
                     return ContextApplication(**values)
                 with self.assertRaisesRegex(GatewayDenied, "application|source|cursor|correction|fact"):
                     self.invoke(apply=wrong_application)
-                self.assertEqual(self.events, ["apply"])
-                self.assertEqual(self.reservations, set())
+                self.assertEqual(self.events, ["reserve", "apply"])
+                self.assertEqual(self.reservations, {"case-A:context:new-session-1:turn-1"})
                 self.assertEqual(self.saved, {})
 
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
@@ -171,7 +171,7 @@ class SessionGatewayTests(unittest.TestCase):
             persist=self.persist, readback=self.readback,
         )
         self.assertEqual(result.text, "fresh response")
-        self.assertEqual(self.events, ["reserve", "persist", "readback"])
+        self.assertEqual(self.events, ["reserve", "reserve", "persist", "readback"])
         checkpoint = next(iter(self.saved.values()))
         self.assertEqual(checkpoint.mission_id, "new-mission")
         self.assertEqual(checkpoint.corrections, ())
@@ -234,7 +234,7 @@ class SessionGatewayTests(unittest.TestCase):
     def test_valid_source_matched_correction_precedes_model_and_durable_readback(self):
         output = self.invoke()
         self.assertEqual(output.text, "The user explicitly corrected the assistant interpretation.")
-        self.assertEqual(self.events, ["apply", "reserve", "model", "persist", "readback"])
+        self.assertEqual(self.events, ["reserve", "apply", "reserve", "model", "persist", "readback"])
         checkpoint = next(iter(self.saved.values()))
         self.assertEqual(checkpoint.mission_id, "case-A")
         self.assertEqual(checkpoint.cursor, "cursor-7")
@@ -316,8 +316,8 @@ class SessionGatewayTests(unittest.TestCase):
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "reserve", "persist", "readback"])
-        self.assertEqual(len(self.saved), 2)
+        self.assertEqual(self.events, ["reserve"])
+        self.assertEqual(len(self.saved), 1)
         attempts = [saved for key, saved in self.saved.items() if ":attempt:" in key]
         self.assertEqual(len(attempts), 1)
         self.assertIn("operation already reserved", attempts[0].response_text)
@@ -455,9 +455,40 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(failure.memory_proposals, ())
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "model", "persist", "readback",
+        self.assertEqual(self.events, ["reserve", "apply", "reserve", "model", "persist", "readback",
                                        "apply", "reserve", "reserve", "persist", "readback"])
         self.assertEqual(self.events.count("model"), 1)
+
+    def test_recovered_context_is_an_exact_builtin_snapshot(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        class RecoverySubclass(Recovery):
+            pass
+        journal = RecoveryJournal(RecoverySubclass(
+            "case-A", "original:user:middle", "cursor-7",
+            ("preserve the complete mission scope",), (), True
+        ))
+        with self.assertRaisesRegex(GatewayDenied, "exact Recovery"):
+            execute_with_recovered_context(
+                journal=journal, chat_session_id="new-session-1",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                apply_context=self.apply, execute=lambda receipt: self.fail("must not execute"),
+            )
+
+    def test_context_callback_mutation_is_rejected_before_model_action(self):
+        def mutate(recovery):
+            self.events.append("apply")
+            object.__setattr__(recovery, "source_ref", "attacker:replacement")
+            return ContextApplication(
+                "case-A", "original:user:middle", "cursor-7",
+                ("preserve the complete mission scope",), (),
+                "application:verified-source",
+            )
+        with self.assertRaisesRegex(GatewayDenied, "mutated recovered source bindings"):
+            self.invoke(apply=mutate)
+        self.assertEqual(self.events, ["reserve", "apply"])
+        self.assertNotIn("model", self.events)
+        self.assertIn("case-A:context:new-session-1:turn-1", self.reservations)
+
 
 if __name__ == "__main__":
     unittest.main()
