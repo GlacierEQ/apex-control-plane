@@ -3,7 +3,7 @@
 ## Live runtime
 
 **Hub:** Supabase project `supabase-backend-ops`  
-**Matter:** `case:1FDV-23-0001009`
+**Matter:** `case:CASE-REDACTED-0000000`
 
 This is an event-driven execution layer over the existing continuity substrate. Source evidence remains in its native systems (DOCKETS, Gmail, calls, court systems, storage). Supabase stores normalized execution state, provider receipts, provenance, commitments, calendar bindings, attention, and immutable transitions.
 

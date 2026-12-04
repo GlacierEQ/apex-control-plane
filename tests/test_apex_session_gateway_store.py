@@ -15,9 +15,14 @@ from src.apex_session_gateway import (
 )
 from src.apex_session_gateway_store import GatewayCheckpointStore, GatewayStoreDenied
 from src.apex_session_gateway import ContextApplication, Recovery
-from tests.test_apex_session_gateway import (
-    USER_MIDDLE, assertion,
-)
+try:
+    from tests.test_apex_session_gateway import (
+        USER_MIDDLE, assertion,
+    )
+except ModuleNotFoundError:
+    from test_apex_session_gateway import (
+        USER_MIDDLE, assertion,
+    )
 
 
 class ExistingJournal:

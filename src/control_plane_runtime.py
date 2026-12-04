@@ -837,7 +837,7 @@ if __name__ == "__main__":
     source = SourcePointer(system="local", canonical_uri="file://example/court-record.pdf")
     event = CaseEvent(
         event_id="example-event",
-        case_id="1FDV-23-0001009",
+        case_id="CASE-REDACTED-0000000",
         occurred_at=datetime.now(UTC),
         event_type="court_record_received",
         title="Example read-only ingestion",

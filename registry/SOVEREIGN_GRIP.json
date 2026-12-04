@@ -82,9 +82,9 @@
     "case": {
       "label": "Case truth layer (private)",
       "repos": [
-        {"repo": "AspenGrove-KEKOA-1FDV-23-0001009", "path": "~/MISSIONS/PRO_AGENTS/AspenGrove-KEKOA-1FDV-23-0001009", "critical": true},
+        {"repo": "AspenGrove-KEKOA-CASE-REDACTED-0000000", "path": "~/MISSIONS/PRO_AGENTS/AspenGrove-KEKOA-CASE-REDACTED-0000000", "critical": true},
         {"repo": "SUPERLUMINAL_CASE_MATRIX", "path": "~/MISSIONS/PRO_AGENTS/SUPERLUMINAL_CASE_MATRIX", "critical": true},
-        {"repo": "1FDV-23-0001009-FEDERAL-WARFARE", "path": "~/MISSIONS/PRO_AGENTS/1FDV-23-0001009-FEDERAL-WARFARE", "critical": true}
+        {"repo": "CASE-REDACTED-0000000-FEDERAL-WARFARE", "path": "~/MISSIONS/PRO_AGENTS/CASE-REDACTED-0000000-FEDERAL-WARFARE", "critical": true}
       ]
     },
     "release": {

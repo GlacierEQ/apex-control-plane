@@ -1,11 +1,11 @@
 {
   "schema": "apex.jack-casebuilder-case-policy.v1",
   "status": "ACTIVE",
-  "case_id": "1FDV-23-0001009",
+  "case_id": "CASE-REDACTED-0000000",
   "engine": "JACK_THE_RIPPER_CASEBUILDER",
   "authority": {
     "case_state_repository": "GlacierEQ/apex-legal-case",
-    "bootstrap_path": "legal-forge/intelligence/1FDV-23-0001009_JACK_BOOTSTRAP.json",
+    "bootstrap_path": "legal-forge/intelligence/CASE-REDACTED-0000000_JACK_BOOTSTRAP.json",
     "engine_contract_path": "legal-forge/JACK_THE_RIPPER_CASEBUILDER.md",
     "schema_path": "legal-forge/jack-casebuilder.schema.json",
     "allegation_forge_path": "case-master/CASEBUILDER_ALLEGATION_FORGE.md",
@@ -28,8 +28,8 @@
   "projection_targets": {
     "github": {
       "repository": "GlacierEQ/apex-legal-case",
-      "case_object_repository": "GlacierEQ/CASE-1FDV-23-0001009",
-      "dockets_root": "GlacierEQ/DOCKETS/1FDV-23-0001009/"
+      "case_object_repository": "GlacierEQ/CASE-CASE-REDACTED-0000000",
+      "dockets_root": "GlacierEQ/DOCKETS/CASE-REDACTED-0000000/"
     },
     "supabase": {
       "project_id": "kjebemdgvjvuutzvhbtp",
@@ -41,7 +41,7 @@
     },
     "dropbox": {
       "history_root": "/Cherry Chan/05_AI_CONVERSATION_EXPORTS/",
-      "evidence_root": "/Cherry Chan/01_LEGAL_EVIDENTIARY_VAULT/01_Case_1FDV-23-0001009_Master/",
+      "evidence_root": "/Cherry Chan/01_LEGAL_EVIDENTIARY_VAULT/01_Case_CASE-REDACTED-0000000_Master/",
       "role": "source/history preservation"
     },
     "airtable": {

@@ -150,7 +150,7 @@ def test_relevance_model_has_no_case_specific_hardcoding() -> None:
     sql = _text(BASE) + "\n" + _text(HARDENING) + "\n" + _text(HARMONIZED)
     for forbidden in (
         "NEX-JBPHH-2026-08-14",
-        "1FDV-23-0001009",
+        "CASE-REDACTED-0000000",
         "CASE-CHR-003",
         "NCIS Hawaii",
         "FBI Honolulu",

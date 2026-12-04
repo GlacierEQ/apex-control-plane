@@ -185,10 +185,10 @@
       "description": "First-of-its-kind 6-layer Event-Driven Holographic Memory Mesh."
     },
     {
-      "name": "1FDV-23-0001009-FEDERAL-WARFARE",
+      "name": "CASE-REDACTED-0000000-FEDERAL-WARFARE",
       "pushedAt": "2026-06-22T23:58:20Z",
       "isFork": false,
-      "description": "\ud83d\udd12 PRIVATE - Federal litigation system for case 1FDV-23-0001009. RICO + \u00a71983 prosecution infrastructure. Integrated with"
+      "description": "\ud83d\udd12 PRIVATE - Federal litigation system for case CASE-REDACTED-0000000. RICO + \u00a71983 prosecution infrastructure. Integrated with"
     },
     {
       "name": "activepieces",
@@ -464,7 +464,7 @@
       "name": "apex-legal-case",
       "pushedAt": "2026-06-21T14:22:13Z",
       "isFork": false,
-      "description": "APEX Legal Intelligence \u2014 Case 1FDV-23-0001009 Hawaii First Circuit Family Court"
+      "description": "APEX Legal Intelligence \u2014 Case CASE-REDACTED-0000000 Hawaii First Circuit Family Court"
     },
     {
       "name": "public-actions-runner-host",
@@ -479,10 +479,10 @@
       "description": "Multi-agent runner team framework: Case & Evidence, Document Processing, Coding, Evolution/Optimization \u2014 forensic-grade"
     },
     {
-      "name": "AspenGrove-KEKOA-1FDV-23-0001009",
+      "name": "AspenGrove-KEKOA-CASE-REDACTED-0000000",
       "pushedAt": "2026-06-20T19:01:23Z",
       "isFork": false,
-      "description": "Aspen Grove Quantum Memory + Potato Peeler Constitutional Warfare Knowledge Base for Case 1FDV-23-0001009 | Kekoa Barton"
+      "description": "Aspen Grove Quantum Memory + Potato Peeler Constitutional Warfare Knowledge Base for Case CASE-REDACTED-0000000 | Kekoa Barton"
     },
     {
       "name": "CHERRY_CHAN_RECOVERY_MATRIX",
@@ -560,7 +560,7 @@
       "name": "THE_CATACLYSM",
       "pushedAt": "2026-06-17T23:41:17Z",
       "isFork": false,
-      "description": "Forensic Email Archive - Case 1FDV-23-0001009 | Kekoa Barton | Chain-of-Custody Email Evidence System | Potato Peeler Pr"
+      "description": "Forensic Email Archive - Case CASE-REDACTED-0000000 | Kekoa Barton | Chain-of-Custody Email Evidence System | Potato Peeler Pr"
     },
     {
       "name": "airbyte",
@@ -662,7 +662,7 @@
       "name": "apex-boot-core",
       "pushedAt": "2026-06-13T14:17:02Z",
       "isFork": false,
-      "description": "APEX session auto-boot system \u2014 loads Casey/Kekoa/1FDV-23-0001009 context into any AI session automatically at startup"
+      "description": "APEX session auto-boot system \u2014 loads Casey/Kekoa/CASE-REDACTED-0000000 context into any AI session automatically at startup"
     },
     {
       "name": "omni-agent-pro",
@@ -776,7 +776,7 @@
       "name": "Z-BACKUP-aspen-grove-omni-bridge",
       "pushedAt": "2026-06-10T19:04:22Z",
       "isFork": false,
-      "description": "Supreme Legal Intelligence Platform - Aspen Grove Omni-Bridge v4.0 Ultimate for Case 1FDV-23-0001009"
+      "description": "Supreme Legal Intelligence Platform - Aspen Grove Omni-Bridge v4.0 Ultimate for Case CASE-REDACTED-0000000"
     },
     {
       "name": "electricity",
@@ -854,7 +854,7 @@
       "name": "apex-home-base",
       "pushedAt": "2026-06-05T00:25:53Z",
       "isFork": false,
-      "description": "APEX Sovereign Home Base \u2014 GlacierEQ operator environment. Case 1FDV-23-0001009."
+      "description": "APEX Sovereign Home Base \u2014 GlacierEQ operator environment. Case CASE-REDACTED-0000000."
     },
     {
       "name": "whisperX",
@@ -1028,7 +1028,7 @@
       "name": "aspen-grove-supabase",
       "pushedAt": "2026-05-28T21:08:36Z",
       "isFork": false,
-      "description": "APEX Legal Ops \u2014 Supabase-native architecture for case 1FDV-23-0001009. PostgreSQL schema, Edge Functions, Python client"
+      "description": "APEX Legal Ops \u2014 Supabase-native architecture for case CASE-REDACTED-0000000. PostgreSQL schema, Edge Functions, Python client"
     },
     {
       "name": "FILEBOSS-HyperIntelligence-Framework",
@@ -1046,7 +1046,7 @@
       "name": "Z-BACKUP-APEX-LEGAL-WARFARE-ORCHESTRATOR",
       "pushedAt": "2026-05-28T09:18:12Z",
       "isFork": false,
-      "description": "\u26a1 Master control plane for Case 1FDV-23-0001009 | 777 Iteration Legal Motion Engine | MemoryPlugin MCP | Constitutional "
+      "description": "\u26a1 Master control plane for Case CASE-REDACTED-0000000 | 777 Iteration Legal Motion Engine | MemoryPlugin MCP | Constitutional "
     },
     {
       "name": "aspen-grove-connectors",
@@ -1085,10 +1085,10 @@
       "description": ""
     },
     {
-      "name": "case-1FDV-23-0001009-legal-documents",
+      "name": "case-CASE-REDACTED-0000000-legal-documents",
       "pushedAt": "2026-05-26T13:58:42Z",
       "isFork": false,
-      "description": "Legal document repository for Hawaii Family Court Case 1FDV-23-0001009 - Custody Modification. Version-controlled motion"
+      "description": "Legal document repository for Hawaii Family Court Case CASE-REDACTED-0000000 - Custody Modification. Version-controlled motion"
     },
     {
       "name": "llm-aquifer-defense",
@@ -1376,7 +1376,7 @@
       "name": "book-of-breach-hawaii-family-court",
       "pushedAt": "2026-05-26T00:10:50Z",
       "isFork": false,
-      "description": "Public transparency database documenting systemic failures in Hawaii Family Court Case 1FDV-23-0001009. Comprehensive le"
+      "description": "Public transparency database documenting systemic failures in Hawaii Family Court Case CASE-REDACTED-0000000. Comprehensive le"
     },
     {
       "name": "MCP-QUANTUM-SECURITY-MATRIX",
@@ -1406,7 +1406,7 @@
       "name": "casey-legal-mcp-server",
       "pushedAt": "2026-05-26T00:10:42Z",
       "isFork": false,
-      "description": "Live Legal MCP Server for Case 1FDV-23-0001009 - Smithery Integration Ready"
+      "description": "Live Legal MCP Server for Case CASE-REDACTED-0000000 - Smithery Integration Ready"
     },
     {
       "name": "casey-operator-packs",
@@ -1418,7 +1418,7 @@
       "name": "hi-11-legal-automation",
       "pushedAt": "2026-05-26T00:10:39Z",
       "isFork": false,
-      "description": "Federal-grade legal case automation system for Case 1FDV-23-0001009 - Attorney-client privileged evidence management wit"
+      "description": "Federal-grade legal case automation system for Case CASE-REDACTED-0000000 - Attorney-client privileged evidence management wit"
     },
     {
       "name": "deadline-tracker-mcp",
@@ -1922,7 +1922,7 @@
       "name": "EVIDENCE-VAULT-ENCRYPTED",
       "pushedAt": "2026-05-26T00:06:38Z",
       "isFork": false,
-      "description": "\ud83d\udd12 HIGHLY CONFIDENTIAL - Encrypted evidence repository for case 1FDV-23-0001009. Chain of custody tracking. Git-LFS enabl"
+      "description": "\ud83d\udd12 HIGHLY CONFIDENTIAL - Encrypted evidence repository for case CASE-REDACTED-0000000. Chain of custody tracking. Git-LFS enabl"
     },
     {
       "name": "nexus-legal-grid",
@@ -1934,7 +1934,7 @@
       "name": "THE-BEAST",
       "pushedAt": "2026-05-26T00:06:25Z",
       "isFork": false,
-      "description": "\ud83d\udd25 THE BEAST - Omnipotent AI Infrastructure | Case 1FDV-23-0001009 | APEX Architecture"
+      "description": "\ud83d\udd25 THE BEAST - Omnipotent AI Infrastructure | Case CASE-REDACTED-0000000 | APEX Architecture"
     },
     {
       "name": "developer-journey-analysis",
@@ -1982,7 +1982,7 @@
       "name": "THE-CATACLYSM",
       "pushedAt": "2026-05-26T00:05:50Z",
       "isFork": false,
-      "description": "APEX Legal Warfare System | Case 1FDV-23-0001009 | Constitutional Warfare Against Judicial Corruption | Actor-by-Actor I"
+      "description": "APEX Legal Warfare System | Case CASE-REDACTED-0000000 | Constitutional Warfare Against Judicial Corruption | Actor-by-Actor I"
     },
     {
       "name": "OMNI-ENGINE-SUPREME",
@@ -2024,7 +2024,7 @@
       "name": "Z-BACKUP-APEX-CASE-EVIDENCE-MATRIX",
       "pushedAt": "2026-05-26T00:05:11Z",
       "isFork": false,
-      "description": "APEX Evidence Matrix \u2014 Case 1FDV-23-0001009 | Actor-violation mapping, certified document anchoring, Federal Escalation "
+      "description": "APEX Evidence Matrix \u2014 Case CASE-REDACTED-0000000 | Actor-violation mapping, certified document anchoring, Federal Escalation "
     },
     {
       "name": "sigma-file-manager",
@@ -2036,25 +2036,25 @@
       "name": "Z-BACKUP-apex-legal-dashboard",
       "pushedAt": "2026-05-26T00:05:03Z",
       "isFork": false,
-      "description": "APEX Legal Intelligence Dashboard \u2014 Vercel + MotherDuck + DuckDB WASM | Case 1FDV-23-0001009 | Constitutional Warfare Op"
+      "description": "APEX Legal Intelligence Dashboard \u2014 Vercel + MotherDuck + DuckDB WASM | Case CASE-REDACTED-0000000 | Constitutional Warfare Op"
     },
     {
       "name": "Z-BACKUP-apex-pplx-cli",
       "pushedAt": "2026-05-26T00:05:01Z",
       "isFork": false,
-      "description": "\u26a1 APEX Perplexity CLI \u2014 Sovereign command-line intelligence for Case 1FDV-23-0001009 | Legal research, RICO analysis, de"
+      "description": "\u26a1 APEX Perplexity CLI \u2014 Sovereign command-line intelligence for Case CASE-REDACTED-0000000 | Legal research, RICO analysis, de"
     },
     {
       "name": "Z-BACKUP-apex-taskade-connector",
       "pushedAt": "2026-05-26T00:04:58Z",
       "isFork": false,
-      "description": "APEX GitHub \u2194 Taskade bidirectional sync \u2014 Case 1FDV-23-0001009 | GlacierEQ"
+      "description": "APEX GitHub \u2194 Taskade bidirectional sync \u2014 Case CASE-REDACTED-0000000 | GlacierEQ"
     },
     {
       "name": "Z-BACKUP-apex-obsidian-vault",
       "pushedAt": "2026-05-26T00:04:56Z",
       "isFork": false,
-      "description": "APEX Litigation Codex \u2014 Obsidian Vault for Case 1FDV-23-0001009 | Barton v. [OP] | Constitutional Warfare + Kekoa Reunif"
+      "description": "APEX Litigation Codex \u2014 Obsidian Vault for Case CASE-REDACTED-0000000 | Barton v. [OP] | Constitutional Warfare + Kekoa Reunif"
     },
     {
       "name": "Z-BACKUP-ollama-notion-apex-orchestrator",
@@ -2144,7 +2144,7 @@
       "name": "Z-BACKUP-apex-core",
       "pushedAt": "2026-05-26T00:04:17Z",
       "isFork": false,
-      "description": "Case 1FDV-23-0001009 | Shared constants, schemas, and case facts for the APEX ecosystem. Every other module imports from"
+      "description": "Case CASE-REDACTED-0000000 | Shared constants, schemas, and case facts for the APEX ecosystem. Every other module imports from"
     },
     {
       "name": "Z-BACKUP-apex-connector-registry",
@@ -2468,7 +2468,7 @@
       "name": "casey-mcp-constellation-working",
       "pushedAt": "2026-05-26T00:02:26Z",
       "isFork": false,
-      "description": "Complete Legal Tech MCP Constellation - Working deployment for Case 1FDV-23-0001009"
+      "description": "Complete Legal Tech MCP Constellation - Working deployment for Case CASE-REDACTED-0000000"
     },
     {
       "name": "chatgpt-vercel",
@@ -2660,7 +2660,7 @@
       "name": "quantum-memory-orchestrator",
       "pushedAt": "2026-05-25T23:55:13Z",
       "isFork": false,
-      "description": "\ud83d\ude80 Production-Grade Universal Memory Orchestrator - Mem0 + SuperMemory + MCP Integration for Case 1FDV-23-0001009"
+      "description": "\ud83d\ude80 Production-Grade Universal Memory Orchestrator - Mem0 + SuperMemory + MCP Integration for Case CASE-REDACTED-0000000"
     },
     {
       "name": "Z-BACKUP-apex-orchestrator",
@@ -2744,7 +2744,7 @@
       "name": "casebuilder-taskade-endpoints",
       "pushedAt": "2026-05-25T23:53:22Z",
       "isFork": false,
-      "description": "Taskade API endpoints for 1FDV-23-0001009 RICO Casebuilder - Genesis agents, doc upload/download, automations"
+      "description": "Taskade API endpoints for CASE-REDACTED-0000000 RICO Casebuilder - Genesis agents, doc upload/download, automations"
     },
     {
       "name": "mcp-websocket-bridge",
@@ -2798,7 +2798,7 @@
       "name": "Z-BACKUP-APEX-PPLX-SUPERTHREAD",
       "pushedAt": "2026-05-25T23:52:53Z",
       "isFork": false,
-      "description": "APEX-PPLX-SUPERTHREAD-\u221e :: Perpetual Legal Warfare & Infrastructure Governance System \u2014 Case 1FDV-23-0001009"
+      "description": "APEX-PPLX-SUPERTHREAD-\u221e :: Perpetual Legal Warfare & Infrastructure Governance System \u2014 Case CASE-REDACTED-0000000"
     }
   ]
 }

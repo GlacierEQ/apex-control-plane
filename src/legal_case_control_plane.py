@@ -14,7 +14,7 @@ EXPECTED_CASEBUILDER_HEALTH_SCHEMA = "casebuilder4000.control-plane-health.v1"
 EXPECTED_CASE_POLICY_SCHEMA = "apex.jack-casebuilder-case-policy.v1"
 
 CASE_POLICY_FILENAMES = {
-    "1FDV-23-0001009": "jack_casebuilder_1fdv_policy.json",
+    "CASE-REDACTED-0000000": "jack_casebuilder_1fdv_policy.json",
 }
 
 
@@ -59,7 +59,7 @@ def validate_case_policy(policy: dict[str, Any]) -> None:
         errors.append(f"schema={policy.get('schema')!r}")
     if policy.get("status") != "ACTIVE":
         errors.append("case policy must be ACTIVE")
-    if policy.get("case_id") != "1FDV-23-0001009":
+    if policy.get("case_id") != "CASE-REDACTED-0000000":
         errors.append("1FDV case identity binding missing")
     if policy.get("engine") != "JACK_THE_RIPPER_CASEBUILDER":
         errors.append("Jack Casebuilder engine binding missing")

@@ -73,7 +73,7 @@ def event(*, claim_class=ClaimClass.MODEL_INFERENCE, deadline_days=None) -> Case
         )
     return CaseEvent(
         event_id="evt-001",
-        case_id="1FDV-23-0001009",
+        case_id="CASE-REDACTED-0000000",
         occurred_at=FIXED_NOW,
         event_type="court_record_received",
         title="Court record received",

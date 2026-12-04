@@ -13,7 +13,7 @@
     },
     "events": ["push", "pull_request", "issues", "workflow_run"],
     "repos": [
-      {"repo": "GlacierEQ/1FDV-23-0001009-FEDERAL-WARFARE", "hook_id": 644080837},
+      {"repo": "GlacierEQ/CASE-REDACTED-0000000-FEDERAL-WARFARE", "hook_id": 644080837},
       {"repo": "GlacierEQ/FILEBOSS", "hook_id": 644081239},
       {"repo": "GlacierEQ/AEON-777", "hook_id": 644080848}
     ],
