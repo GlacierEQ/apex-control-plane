@@ -507,3 +507,33 @@ def test_undated_action_reaches_native_owner_when_authorized():
     assert result["owner_status"] == "OWNER_NATIVE_READBACK_VERIFIED"
     assert result["mission_complete"] is False
     assert created and "dueDate" not in created[0]
+
+
+@pytest.mark.parametrize("scheduling_fields", [
+    {"startDate": "2026-10-30T09:00:00-10:00"},
+    {"reminders": [{"time": "2026-10-30T09:00:00-10:00"}]},
+    {"startDate": "2026-10-30", "reminders": [{"id": "reminder-1"}]},
+])
+def test_undated_provider_readback_rejects_hidden_start_dates_and_reminders(scheduling_fields):
+    item = build_capture({**CAPTURE, "raw_text": "Fix the stalled execution handoff."})
+    task = make_ticktick_task(item)["task"]
+    with pytest.raises(CaptureRoutingError, match="start date|reminders"):
+        verify_ticktick_readback(
+            item, {**task, "id": "task-undated", "status": 0, **scheduling_fields}
+        )
+
+
+def test_undated_provider_readback_accepts_absent_or_empty_scheduling_fields():
+    item = build_capture({**CAPTURE, "raw_text": "Fix the stalled execution handoff."})
+    task = make_ticktick_task(item)["task"]
+    for fields in (
+        {},
+        {"startDate": "", "reminders": []},
+        {"startDate": None, "reminders": None},
+    ):
+        proof = verify_ticktick_readback(
+            item, {**task, "id": "task-undated", "status": 0, **fields}
+        )
+        assert proof["due_date"] is None
+        assert proof["due_precision"] is None
+        assert proof["mission_complete"] is False
