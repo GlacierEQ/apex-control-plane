@@ -371,10 +371,10 @@ class SessionGatewayTests(unittest.TestCase):
         self.sources[ref] = OriginRecord("user", text.encode())
         preference = assertion(ref, "user", text)
         for index, kind in enumerate(("user_preference", "user_fact")):
-            def model(receipt, kind=kind):
+            def model(receipt, _kind=kind):
                 return GatewayModelOutput(
                     "Preserved the original user statement with its source.",
-                    (preference,), (MemoryProposal(kind, preference),),
+                    (preference,), (MemoryProposal(_kind, preference),),
                     receipt.recovery.corrections,
                 )
             self.invoke(model=model, invocation_id=f"memory-{index}")
