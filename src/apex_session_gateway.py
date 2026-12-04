@@ -113,6 +113,8 @@ def execute_with_recovered_context(
     )
     if trusted_bindings[0] != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
+    if not trusted_bindings[1].strip():
+        raise GatewayDenied("context pull must identify the consulted source, including empty results")
     if trusted_bindings[2].strip() and not trusted_bindings[1].strip():
         raise GatewayDenied("cursor-bearing recovery requires a nonempty source anchor")
     if requested_facts and not set(requested_facts).issubset(set(trusted_bindings[4])):
