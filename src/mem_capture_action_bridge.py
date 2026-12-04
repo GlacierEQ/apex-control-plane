@@ -23,6 +23,20 @@ ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 
+# ACTION_RE intentionally recognizes imperative lead verbs, but a leading word
+# can also be a title/adjective in a descriptive sentence (e.g. "Complete
+# version 4.1 ... is available"). Reject known finite-predicate endings rather
+# than turning those references into executable tasks.
+DESCRIPTIVE_ACTION_TAIL_RE = re.compile(
+    r"\b(?:is|are|was|were|has been|have been|had been|will be|can be|"
+    r"could be|should be|would be|remains?|remain)\s+"
+    r"(?:available|released|published|recorded|completed|complete|required|"
+    r"needed|ready|blocked|finished|done|pending|scheduled|approved|listed|"
+    r"included|attached|documented|planned|open|closed|in progress|"
+    r"under review|the next step|the next priority)\s*[.!?]?$",
+    re.IGNORECASE,
+)
+
 
 class CaptureRoutingError(ValueError):
     """An intake requires clarification, authorization or a source readback."""
@@ -98,7 +112,10 @@ def build_capture(value: Mapping[str, Any]) -> CaptureEnvelope:
     local_day = observed_at.astimezone(zone).date()
     categories: tuple[str, ...] = ("REFERENCE",)
     title = due_date = due_precision = None
-    match = ACTION_RE.fullmatch(raw.strip())
+    candidate = raw.strip()
+    match = ACTION_RE.fullmatch(candidate)
+    if match and DESCRIPTIVE_ACTION_TAIL_RE.search(candidate):
+        match = None
     if match:
         title = match.group(1) + " " + match.group(2).strip().rstrip(".")
         categories = ("ACTION", "COMMITMENT")
