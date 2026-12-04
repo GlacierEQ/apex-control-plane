@@ -81,21 +81,17 @@ def execute_with_recovered_context(
     requested_facts = tuple(fact_keys)
     if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    if isinstance(journal, Recovery):
-        recovery = journal
-    elif hasattr(journal, "recover"):
-        if requested_facts:
-            try:
-                recovery = journal.recover(chat_session_id, expected_mission_id,
-                                           fact_keys=requested_facts)
-            except TypeError as exc:
-                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
-        else:
-            recovery = journal.recover(chat_session_id, expected_mission_id)
-    elif hasattr(journal, "recovery"):
-        recovery = journal.recovery
+    recover = getattr(journal, "recover", None)
+    if not callable(recover):
+        raise GatewayDenied("live journal.recover callback required on every turn")
+    if requested_facts:
+        try:
+            recovery = recover(chat_session_id, expected_mission_id,
+                               fact_keys=requested_facts)
+        except TypeError as exc:
+            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
     else:
-        raise GatewayDenied("journal supplies no recoverable context")
+        recovery = recover(chat_session_id, expected_mission_id)
     if type(recovery) is not Recovery:
         raise GatewayDenied("recovered context must be an exact Recovery")
     # Snapshot exact built-in primitives before any host callback. Frozen
@@ -565,13 +561,8 @@ def run_admitted_session(
         write_context(receipt, output)
         return output
 
-    # Reserve context application independently from the later model/action
-    # reservation. An uncertain application cannot be blindly replayed, while
-    # the action identity remains unconsumed until Sequential Thinking succeeds.
-    context_key = ":".join((mission, "context", session, turn))
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
         apply_context=apply_context,
-        before_execute=lambda: reserve(context_key),
     )
