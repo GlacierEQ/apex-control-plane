@@ -324,8 +324,8 @@ def _validate_output(
         checked.add(assertion)
     captured: list[MemoryProposal] = []
     for proposal in output.memory_proposals:
-        if not isinstance(proposal, MemoryProposal):
-            raise GatewayDenied("memory promotion must carry a typed source proposal")
+        if type(proposal) is not MemoryProposal:
+            raise GatewayDenied("memory promotion must carry an exact MemoryProposal")
         _required_text(proposal.kind, "memory kind")
         if proposal.source not in checked:
             _verify_assertion(proposal.source, resolve_source)
