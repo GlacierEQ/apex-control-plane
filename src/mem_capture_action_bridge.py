@@ -28,9 +28,6 @@ ACTION_RE = re.compile(
 # version 4.1 ... is available"). Reject known finite-predicate endings rather
 # than turning those references into executable tasks.
 DESCRIPTIVE_ACTION_TAIL_RE = re.compile(
-    # Do not mistake a relative clause in a genuine imperative ("Review the
-    # report that is available") for the main predicate of a description.
-    r"(?<!that )(?<!which )(?<!who )"
     r"\b(?:is|are|was|were|has been|have been|had been|will be|can be|"
     r"could be|should be|would be|remains?|remain)\s+"
     r"(?:available|released|published|recorded|completed|complete|required|"
@@ -117,8 +114,17 @@ def build_capture(value: Mapping[str, Any]) -> CaptureEnvelope:
     title = due_date = due_precision = None
     candidate = raw.strip()
     match = ACTION_RE.fullmatch(candidate)
-    if match and DESCRIPTIVE_ACTION_TAIL_RE.search(candidate):
-        match = None
+    descriptive_tail = DESCRIPTIVE_ACTION_TAIL_RE.search(candidate)
+    if match and descriptive_tail:
+        # Relative clauses may contain parenthetical language before the
+        # status predicate: "Review the report which, as noted, is available."
+        relative_clause = re.search(
+            r"\b(?:that|which|who)\b(?:(?![.!?]).)*$",
+            candidate[:descriptive_tail.start()],
+            re.IGNORECASE,
+        )
+        if relative_clause is None:
+            match = None
     if match:
         title = match.group(1) + " " + match.group(2).strip().rstrip(".")
         categories = ("ACTION", "COMMITMENT")
