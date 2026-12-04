@@ -97,6 +97,15 @@ def replace_anchor(path, content):
             h.flush()
             os.fsync(h.fileno())
         os.replace(name, path)
+        # The file contents are durable before rename, but the directory entry
+        # is not crash-durable until the containing directory is fsynced too.
+        # If this fails, fail closed: a later reconcile/readback determines
+        # which authenticated head actually survived the interruption.
+        dir_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     finally:
         if os.path.exists(name):
             os.unlink(name)
