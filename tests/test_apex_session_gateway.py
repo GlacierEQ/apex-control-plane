@@ -534,7 +534,8 @@ class SessionGatewayTests(unittest.TestCase):
             self.invoke(model=model)
         failure = next(iter(self.saved.values()))
         self.assertIn("UNRESOLVED", failure.response_text)
-        self.assertEqual(failure.corrections_applied, ())
+        self.assertEqual(failure.attributions, ())
+        self.assertEqual(failure.memory_proposals, ())
 
 
 if __name__ == "__main__":
