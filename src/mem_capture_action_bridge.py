@@ -238,6 +238,10 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
             raise CaptureRoutingError("provider invented an unexpected due date")
         if response.get("isAllDay") not in (False, None):
             raise CaptureRoutingError("undated provider task cannot be all-day")
+        if response.get("startDate") not in (None, ""):
+            raise CaptureRoutingError("undated provider task cannot have a start date")
+        if response.get("reminders"):
+            raise CaptureRoutingError("undated provider task cannot have reminders")
     else:
         if response.get("isAllDay") is not True:
             raise CaptureRoutingError("provider task day precision conflict")
