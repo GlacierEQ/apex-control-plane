@@ -31,14 +31,41 @@ def fail(reason):
     raise ValueError(reason)
 
 def secure_dir(path, *, create=False):
-    if create:
-        path.mkdir(parents=True, mode=0o700, exist_ok=True)
-    # File-descriptor inspection avoids path-check / symlink races.
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    # Walk from the filesystem root with dir_fd-relative opens. O_NOFOLLOW on
+    # only the final path component is insufficient: an ancestor symlink can
+    # redirect an apparently private store outside the operator-selected tree.
+    absolute = Path(os.path.abspath(path))
+    parts = absolute.parts
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(parts[0], flags)
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
-            fail("expected owner-private directory: " + str(path))
+        descendants = parts[1:]
+        for index, component in enumerate(descendants):
+            try:
+                next_fd = os.open(component, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(component, mode=0o700, dir_fd=fd)
+                next_fd = os.open(component, flags, dir_fd=fd)
+            # Keep ownership local until inspection and parent close both succeed.
+            # If fstat or a validation raises, the newly opened descriptor must
+            # not leak; the outer finally still owns the previous parent fd.
+            try:
+                info = os.fstat(next_fd)
+                if not stat.S_ISDIR(info.st_mode):
+                    fail("expected directory: " + str(absolute))
+                if index == len(descendants) - 1 and info.st_mode & 0o077:
+                    fail("expected owner-private directory: " + str(absolute))
+                os.close(fd)
+                fd = next_fd
+                next_fd = -1
+            finally:
+                if next_fd >= 0:
+                    try:
+                        os.close(next_fd)
+                    except OSError:
+                        pass
     finally:
         os.close(fd)
 
@@ -92,14 +119,9 @@ def replace_anchor(path, content):
     fd, name = tempfile.mkstemp(prefix=".anchor-", dir=str(path.parent))
     try:
         os.fchmod(fd, 0o600)
-        try:
-            handle = os.fdopen(fd, "wb")
-        except Exception:
-            # fdopen takes ownership only when it succeeds. On failure the
-            # descriptor and temporary file are still ours to clean up.
-            os.close(fd)
-            fd = -1
-            raise
+        # Ownership transfers only after fdopen returns successfully. Keeping
+        # fd nonnegative until then also covers fchmod/fdopen failures.
+        handle = os.fdopen(fd, "wb")
         fd = -1
         with handle as h:
             h.write(json_bytes(content))
@@ -116,8 +138,17 @@ def replace_anchor(path, content):
         finally:
             os.close(dir_fd)
     finally:
-        if os.path.exists(name):
+        # Covers failures before fdopen transfers ownership, including fchmod
+        # and fdopen itself. Never let a cleanup close mask the original error.
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
             os.unlink(name)
+        except FileNotFoundError:
+            pass
 
 def locations(base, mission):
     slug = hashlib.sha256(mission.encode()).hexdigest()[:32]
