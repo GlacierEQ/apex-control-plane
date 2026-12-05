@@ -267,6 +267,32 @@ def test_native_readback_rejects_substring_only_provenance_and_wrong_version():
         })
 
 
+@pytest.mark.parametrize("field_name", [
+    "unrelated_capture_key",
+    "prefix_source_sha256",
+    "other_source_version",
+])
+def test_native_readback_rejects_provenance_values_under_unrelated_field_names(field_name):
+    item = build_capture(CAPTURE)
+    expected = make_ticktick_task(item)["task"]
+    fields = {
+        "unrelated_capture_key": item.idempotency_key,
+        "prefix_source_sha256": item.raw_sha256,
+        "other_source_version": str(item.source_version),
+    }
+    source = f"GlacierEQ Mem source {item.source_id};"
+    forged = (
+        f"{source} {field_name}={fields[field_name]}; "
+        f"source_sha256={item.raw_sha256}; source_version={item.source_version};"
+    )
+    # The required capture_key/source_sha256/source_version names must all
+    # match as independent fields, not as substrings of attacker-chosen names.
+    with pytest.raises(CaptureRoutingError, match="exact source correlation"):
+        verify_ticktick_readback(
+            item, {**expected, "id": "task-forged", "status": 0, "content": forged}
+        )
+
+
 def test_executable_handoff_reuses_provider_task_and_independently_reads_back():
     item = build_capture(CAPTURE)
     task = {**make_ticktick_task(item)["task"], "id": "native-existing", "status": 0}
