@@ -272,6 +272,20 @@ def test_native_readback_rejects_substring_only_provenance_and_wrong_version():
     "prefix_source_sha256",
     "other_source_version",
 ])
+def test_native_readback_rejects_source_label_embedded_in_unrelated_text():
+    item = build_capture(CAPTURE)
+    expected = make_ticktick_task(item)["task"]
+    forged = (
+        f"unrelated note GlacierEQ Mem source {item.source_id}; "
+        f"capture_key={item.idempotency_key}; "
+        f"source_sha256={item.raw_sha256}; source_version={item.source_version};"
+    )
+    with pytest.raises(CaptureRoutingError, match="exact source correlation"):
+        verify_ticktick_readback(
+            item, {**expected, "id": "task-forged-source", "status": 0, "content": forged}
+        )
+
+
 def test_native_readback_rejects_provenance_values_under_unrelated_field_names(field_name):
     item = build_capture(CAPTURE)
     expected = make_ticktick_task(item)["task"]
