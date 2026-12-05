@@ -48,15 +48,24 @@ def secure_dir(path, *, create=False):
                     raise
                 os.mkdir(component, mode=0o700, dir_fd=fd)
                 next_fd = os.open(component, flags, dir_fd=fd)
-            info = os.fstat(next_fd)
-            if not stat.S_ISDIR(info.st_mode):
-                os.close(next_fd)
-                fail("expected directory: " + str(absolute))
-            if index == len(descendants) - 1 and info.st_mode & 0o077:
-                os.close(next_fd)
-                fail("expected owner-private directory: " + str(absolute))
-            os.close(fd)
-            fd = next_fd
+            # Keep ownership local until inspection and parent close both succeed.
+            # If fstat or a validation raises, the newly opened descriptor must
+            # not leak; the outer finally still owns the previous parent fd.
+            try:
+                info = os.fstat(next_fd)
+                if not stat.S_ISDIR(info.st_mode):
+                    fail("expected directory: " + str(absolute))
+                if index == len(descendants) - 1 and info.st_mode & 0o077:
+                    fail("expected owner-private directory: " + str(absolute))
+                os.close(fd)
+                fd = next_fd
+                next_fd = -1
+            finally:
+                if next_fd >= 0:
+                    try:
+                        os.close(next_fd)
+                    except OSError:
+                        pass
     finally:
         os.close(fd)
 
