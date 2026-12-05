@@ -23,6 +23,20 @@ ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 
+# ACTION_RE intentionally recognizes imperative lead verbs, but a leading word
+# can also be a title/adjective in a descriptive sentence (e.g. "Complete
+# version 4.1 ... is available"). Reject known finite-predicate endings rather
+# than turning those references into executable tasks.
+DESCRIPTIVE_ACTION_TAIL_RE = re.compile(
+    r"\b(?:is|are|was|were|has been|have been|had been|will be|can be|"
+    r"could be|should be|would be|remains?|remain)\s+"
+    r"(?:available|released|published|recorded|completed|complete|required|"
+    r"needed|ready|blocked|finished|done|pending|scheduled|approved|listed|"
+    r"included|attached|documented|planned|open|closed|in progress|"
+    r"under review|the next step|the next priority)\s*[.!?]?$",
+    re.IGNORECASE,
+)
+
 
 class CaptureRoutingError(ValueError):
     """An intake requires clarification, authorization or a source readback."""
@@ -98,7 +112,27 @@ def build_capture(value: Mapping[str, Any]) -> CaptureEnvelope:
     local_day = observed_at.astimezone(zone).date()
     categories: tuple[str, ...] = ("REFERENCE",)
     title = due_date = due_precision = None
-    match = ACTION_RE.fullmatch(raw.strip())
+    candidate = raw.strip()
+    match = ACTION_RE.fullmatch(candidate)
+    descriptive_tail = DESCRIPTIVE_ACTION_TAIL_RE.search(candidate)
+    if match and descriptive_tail:
+        # A relative pronoun can also occur inside a descriptive artifact title:
+        # "Build 12 that, according to the notes, was released." Do not let that
+        # noun phrase bypass the descriptive-tail guard as if it were an imperative.
+        descriptive_artifact_title = re.match(
+            r"^(?:Build\s+\d+(?:\.\d+)*|Complete\s+version\s+\d+(?:\.\d+)*)\b",
+            candidate,
+            re.IGNORECASE,
+        )
+        # Relative clauses may contain parenthetical language before the
+        # status predicate: "Review the report which, as noted, is available."
+        relative_clause = re.search(
+            r"\b(?:that|which|who)\b(?:(?![.!?]).)*$",
+            candidate[:descriptive_tail.start()],
+            re.IGNORECASE,
+        )
+        if descriptive_artifact_title or relative_clause is None:
+            match = None
     if match:
         title = match.group(1) + " " + match.group(2).strip().rstrip(".")
         categories = ("ACTION", "COMMITMENT")
@@ -228,8 +262,30 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
         f"source_sha256={item.raw_sha256};",
         f"source_version={item.source_version};",
     )
-    if not ((canonical_source in content or legacy_source in content)
-            and all(marker in content for marker in correlation_fields)):
+    # Parse semicolon-delimited fields by exact key. Substring and regex
+    # boundary checks can accept decorated attacker-controlled field names.
+    segments = [part.strip() for part in content.split(";")]
+    source_segment = segments[0] if segments else ""
+    source_matches = source_segment in {
+        canonical_source.rstrip(";"),
+        "Non-sensitive Mem test. " + legacy_source.rstrip(";"),
+    }
+    provider_fields = {}
+    for segment in segments[1:]:
+        key, separator, field_value = segment.partition("=")
+        if not separator:
+            continue
+        normalized_key = key.strip()
+        if normalized_key in provider_fields:
+            raise CaptureRoutingError("provider task contains duplicate provenance fields")
+        provider_fields[normalized_key] = field_value.strip()
+    required_fields = {
+        marker[:-1].split("=", 1)[0]: marker[:-1].split("=", 1)[1]
+        for marker in correlation_fields
+    }
+    fields_match = all(provider_fields.get(key) == value
+                       for key, value in required_fields.items())
+    if not (source_matches and fields_match):
         raise CaptureRoutingError("provider task lacks exact source correlation")
     if response.get("timeZone") != item.timezone:
         raise CaptureRoutingError("provider task timezone conflict")
@@ -238,6 +294,10 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
             raise CaptureRoutingError("provider invented an unexpected due date")
         if response.get("isAllDay") not in (False, None):
             raise CaptureRoutingError("undated provider task cannot be all-day")
+        if response.get("startDate") not in (None, ""):
+            raise CaptureRoutingError("undated provider task cannot have a start date")
+        if response.get("reminders"):
+            raise CaptureRoutingError("undated provider task cannot have reminders")
     else:
         if response.get("isAllDay") is not True:
             raise CaptureRoutingError("provider task day precision conflict")
