@@ -47,10 +47,14 @@ BEGIN
     LIMIT v_limit + 1
   ),
   successors AS MATERIALIZED (
-    SELECT DISTINCT a.supersedes AS id
-    FROM public.apex_memories AS a
-    WHERE a.supersedes IS NOT NULL
-      AND a.supersedes IN (SELECT id FROM candidates)
+    -- Probe only candidate IDs; the supersedes index can satisfy each bounded lookup.
+    SELECT c.id
+    FROM candidates AS c
+    WHERE EXISTS (
+      SELECT 1
+      FROM public.apex_memories AS newer
+      WHERE newer.supersedes = c.id
+    )
   ),
   serialized AS (
     SELECT c.id,
