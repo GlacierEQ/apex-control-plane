@@ -1,5 +1,9 @@
 -- Additive, metadata-first graph recovery. Existing organized-batch RPC remains unchanged.
 -- No SECURITY DEFINER: caller privileges and apex_memories RLS continue to apply.
+-- Supports the candidate-scoped successor EXISTS probe below without scanning the full memory table.
+CREATE INDEX IF NOT EXISTS apex_memories_supersedes_idx
+  ON public.apex_memories (supersedes)
+  WHERE supersedes IS NOT NULL;
 CREATE OR REPLACE FUNCTION public.memory_graph_batch_v1(
   p_graph_id text,
   p_source_id_prefix text,
