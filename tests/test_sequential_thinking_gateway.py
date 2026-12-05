@@ -341,6 +341,23 @@ for line in sys.stdin:
             with self.assertRaisesRegex(SequentialThinkingError, 'protocol-response-too-large'):
                 invoke_sequential_thinking(request)
 
+    def test_multibyte_protocol_line_is_rejected_by_byte_limit(self):
+        server = self.root / 'multibyte_oversized_line.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    response = {'jsonrpc':'2.0','id':message['id'],
+                'result':{'serverInfo':{'name':'sequential-thinking-server','version':'2.2.0'}},
+                'padding':'é' * 600000}
+    print(json.dumps(response,ensure_ascii=False),flush=True)
+''')
+        request = ThinkingRequest('mission:model:session:multibyte-oversized', 'mission', 'session',
+                                  'multibyte-oversized', 'Continue', 'source', '1', (), ())
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'protocol-response-too-large'):
+                invoke_sequential_thinking(request)
+
     def test_timed_out_mcp_process_is_terminated(self):
         request = ThinkingRequest('mission:model:session:timeout', 'mission', 'session', 'timeout',
                                   'Continue', 'source', '1', (), ())
