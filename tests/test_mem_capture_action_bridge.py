@@ -437,6 +437,24 @@ def test_native_readback_accepts_prior_exact_provider_source_label_not_loose_val
         })
 
 
+@pytest.mark.parametrize("duplicate_value", ["expected", "conflicting"])
+def test_native_readback_rejects_duplicate_provenance_keys(duplicate_value):
+    item = build_capture(CAPTURE)
+    task = make_ticktick_task(item)["task"]
+    repeated = (
+        f"capture_key={item.idempotency_key};"
+        if duplicate_value == "expected"
+        else "capture_key=attacker-controlled;"
+    )
+    response = {
+        **task,
+        "id": "duplicate-provenance-task",
+        "content": task["content"] + repeated,
+    }
+    with pytest.raises(CaptureRoutingError, match="duplicate provenance fields"):
+        verify_ticktick_readback(item, response)
+
+
 def test_executable_handoff_understands_real_supabase_nested_rpc_receipt():
     item = build_capture(CAPTURE)
     expected = make_ticktick_task(item)["task"]
