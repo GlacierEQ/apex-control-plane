@@ -1,5 +1,34 @@
 -- Run after the graph-batch migration in a disposable/test database or controlled SQL test session.
 -- The graph intentionally contains provider-specific source namespaces (e.g. GLACIEREQ-CLOUD-V1).
+BEGIN;
+
+-- Self-contained positive-path fixture. All rows are rolled back after assertions.
+INSERT INTO public.apex_memories (
+  user_id, case_id, memory_type, content, source, authority_status,
+  source_id, source_type, verification_method, court_facing, metadata
+)
+SELECT
+  'glaciereq-sql-contract-test',
+  CASE WHEN g % 2 = 0 THEN 'GLACIEREQ-TEST-CASE' ELSE NULL END,
+  'episodic',
+  'Disposable graph-batch contract fixture ' || g,
+  'sql-contract-test',
+  'operator_observation',
+  CASE WHEN g = 1
+    THEN 'GLACIEREQ-CLOUD-V1-TEST-' || gen_random_uuid()::text
+    ELSE 'GLACIEREQ-MEMGRAPH-V1-TEST-' || gen_random_uuid()::text
+  END,
+  'test_fixture',
+  'transactional_seed',
+  false,
+  jsonb_build_object(
+    'graph_id','GLACIEREQ-MEMGRAPH-V1',
+    'node_key','sql-contract-test-' || g,
+    'parent_key','ROOT',
+    'node_kind',CASE WHEN g = 1 THEN 'cloud_file' ELSE 'evidence' END
+  )
+FROM generate_series(1,51) AS g;
+
 DO $test$
 DECLARE
   v jsonb;
@@ -89,3 +118,5 @@ BEGIN
   END;
 END;
 $test$;
+
+ROLLBACK;
