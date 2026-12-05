@@ -270,8 +270,8 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
         return re.search(r"(?<![A-Za-z0-9_])" + re.escape(field) + r";", content) is not None
 
     source_matches = (
-        re.search(r"(?:^|[;\\s])" + re.escape(canonical_source), content) is not None
-        or re.search(r"(?:^|[;\\s])" + re.escape(legacy_source), content) is not None
+        re.search(r"(?:^|[;\s])" + re.escape(canonical_source), content) is not None
+        or re.search(r"(?:^|[;\s])" + re.escape(legacy_source), content) is not None
     )
     if not (source_matches and all(has_field(marker) for marker in correlation_fields)):
         raise CaptureRoutingError("provider task lacks exact source correlation")
