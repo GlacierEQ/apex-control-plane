@@ -11,7 +11,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from queue import Empty, Queue
+from queue import Empty, Full, Queue
 import shutil
 import subprocess
 from threading import Thread
@@ -160,19 +160,43 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
                                    env={**os.environ, "DISABLE_THOUGHT_LOGGING": "true"})
     except OSError as exc:
         raise SequentialThinkingError("server-start-failed") from exc
-    incoming: Queue = Queue()
+    # Bound both a single frame and the aggregate stdout stream. A noisy or
+    # compromised MCP child must not turn the reader/consumer queue into an
+    # unbounded memory sink while rpc() ignores unrelated notifications.
+    max_total_protocol_bytes = 4 * 1024 * 1024
+    incoming: Queue = Queue(maxsize=8)
     deadline = monotonic() + timeout
 
+    def publish_reader_error(reason: str) -> None:
+        error = SequentialThinkingError(reason)
+        try:
+            incoming.put_nowait(error)
+        except Full:
+            try:
+                incoming.get_nowait()
+            except Empty:
+                pass
+            incoming.put_nowait(error)
+
     def consume() -> None:
+        total_protocol_bytes = 0
         try:
             while True:
                 line = process.stdout.readline(1024 * 1024 + 2)
                 if not line:
                     break
                 if len(line) > 1024 * 1024 + 1:
-                    incoming.put(SequentialThinkingError("protocol-response-too-large"))
+                    publish_reader_error("protocol-response-too-large")
                     return
-                incoming.put(line)
+                total_protocol_bytes += len(line)
+                if total_protocol_bytes > max_total_protocol_bytes:
+                    publish_reader_error("protocol-stream-too-large")
+                    return
+                try:
+                    incoming.put(line, timeout=max(0, deadline - monotonic()))
+                except Full:
+                    publish_reader_error("protocol-response-queue-overflow")
+                    return
         finally:
             incoming.put(None)
 
