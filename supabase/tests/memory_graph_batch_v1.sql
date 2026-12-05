@@ -78,10 +78,10 @@ BEGIN
   LIMIT 1;
 
   IF v_cross_graph_target IS NULL THEN
-    RAISE EXCEPTION 'cross-graph successor fixture target missing';
+    RAISE EXCEPTION 'successor fixture target missing';
   END IF;
 
-  -- A foreign-graph successor must not change has_successor in this graph's view.
+  -- Neither a foreign-graph row nor an unsourced row may supersede a graph node.
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
     source_id, source_type, verification_method, court_facing, supersedes, metadata
@@ -91,6 +91,16 @@ BEGIN
     'GLACIEREQ-OTHER-GRAPH-TEST-' || gen_random_uuid()::text,
     'test_fixture', 'transactional_seed', false, v_cross_graph_target,
     jsonb_build_object('graph_id','GLACIEREQ-OTHER-GRAPH','node_key','foreign-successor','parent_key','ROOT','node_kind','evidence')
+  );
+
+  INSERT INTO public.apex_memories (
+    user_id, case_id, memory_type, content, source, authority_status,
+    source_id, source_type, verification_method, court_facing, supersedes, metadata
+  ) VALUES (
+    'glaciereq-sql-contract-test', NULL, 'episodic', 'unsourced successor fixture',
+    'sql-contract-test', 'synthetic_fixture',
+    NULL, 'test_fixture', 'transactional_seed', false, v_cross_graph_target,
+    jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','unsourced-successor','parent_key','ROOT','node_kind','evidence')
   );
 
   SELECT count(*)::integer INTO v_expected
@@ -133,7 +143,7 @@ BEGIN
       END IF;
       IF (v_item->>'memory_id')::uuid = v_cross_graph_target
          AND (v_item->>'has_successor')::boolean THEN
-        RAISE EXCEPTION 'foreign-graph successor leaked into graph result';
+        RAISE EXCEPTION 'out-of-scope successor leaked into graph result';
       END IF;
     END LOOP;
 
