@@ -58,6 +58,7 @@ DECLARE
   v_byte_result jsonb;
   v_null_source_cursor uuid;
   v_cross_graph_target uuid;
+  v_valid_successor_target uuid;
 BEGIN
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
@@ -77,11 +78,20 @@ BEGIN
   ORDER BY id
   LIMIT 1;
 
-  IF v_cross_graph_target IS NULL THEN
-    RAISE EXCEPTION 'successor fixture target missing';
+  SELECT id INTO v_valid_successor_target
+  FROM public.apex_memories
+  WHERE metadata->>'graph_id' = 'GLACIEREQ-MEMGRAPH-V1'
+    AND source_id LIKE 'GLACIEREQ-MEMGRAPH-V1-TEST-%'
+    AND court_facing = false
+    AND id <> v_cross_graph_target
+  ORDER BY id
+  LIMIT 1;
+
+  IF v_cross_graph_target IS NULL OR v_valid_successor_target IS NULL THEN
+    RAISE EXCEPTION 'successor fixture targets missing';
   END IF;
 
-  -- Neither a foreign-graph row nor an unsourced row may supersede a graph node.
+  -- Foreign-graph and unsourced successors must not leak into this graph's view.
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
     source_id, source_type, verification_method, court_facing, supersedes, metadata
@@ -101,6 +111,18 @@ BEGIN
     'sql-contract-test', 'synthetic_fixture',
     NULL, 'test_fixture', 'transactional_seed', false, v_cross_graph_target,
     jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','unsourced-successor','parent_key','ROOT','node_kind','evidence')
+  );
+
+  -- A sourced, non-court-facing successor in the same graph remains visible.
+  INSERT INTO public.apex_memories (
+    user_id, case_id, memory_type, content, source, authority_status,
+    source_id, source_type, verification_method, court_facing, supersedes, metadata
+  ) VALUES (
+    'glaciereq-sql-contract-test', NULL, 'episodic', 'valid graph successor fixture',
+    'sql-contract-test', 'synthetic_fixture',
+    'GLACIEREQ-MEMGRAPH-V1-TEST-' || gen_random_uuid()::text,
+    'test_fixture', 'transactional_seed', false, v_valid_successor_target,
+    jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','valid-successor','parent_key','ROOT','node_kind','evidence')
   );
 
   SELECT count(*)::integer INTO v_expected
@@ -144,6 +166,10 @@ BEGIN
       IF (v_item->>'memory_id')::uuid = v_cross_graph_target
          AND (v_item->>'has_successor')::boolean THEN
         RAISE EXCEPTION 'out-of-scope successor leaked into graph result';
+      END IF;
+      IF (v_item->>'memory_id')::uuid = v_valid_successor_target
+         AND NOT (v_item->>'has_successor')::boolean THEN
+        RAISE EXCEPTION 'valid in-graph successor was not detected';
       END IF;
     END LOOP;
 
