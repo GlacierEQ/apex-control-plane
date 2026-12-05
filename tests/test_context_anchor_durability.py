@@ -30,6 +30,29 @@ class AnchorDurabilityTests(unittest.TestCase):
             bridge.secure_dir(store)
             self.assertEqual(store.stat().st_mode & 0o777, 0o700)
 
+    def test_secure_dir_closes_child_descriptor_when_fstat_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = Path(root) / "private"
+            store.mkdir(mode=0o700)
+            real_open = os.open
+            opened = []
+
+            def capture_open(*args, **kwargs):
+                fd = real_open(*args, **kwargs)
+                opened.append(fd)
+                return fd
+
+            with patch.object(bridge.os, "open", side_effect=capture_open), \\
+                 patch.object(bridge.os, "fstat", side_effect=OSError("fstat failed")):
+                with self.assertRaisesRegex(OSError, "fstat failed"):
+                    bridge.secure_dir(store)
+
+            # The parent descriptor and the just-opened child must both be closed.
+            self.assertGreaterEqual(len(opened), 2)
+            for fd in opened:
+                with self.assertRaises(OSError):
+                    os.fstat(fd)
+
     def test_anchor_file_and_parent_directory_are_fsynced_in_order(self):
         with tempfile.TemporaryDirectory() as root:
             parent = Path(root)
