@@ -2,14 +2,18 @@
 -- The graph intentionally contains provider-specific source namespaces (e.g. GLACIEREQ-CLOUD-V1).
 BEGIN;
 
-IF NOT EXISTS (
-  SELECT 1 FROM pg_indexes
-  WHERE schemaname='public'
-    AND tablename='apex_memories'
-    AND indexname='apex_memories_supersedes_idx'
-) THEN
-  RAISE EXCEPTION 'candidate successor lookup index missing';
-END IF;
+DO $index_check$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname='public'
+      AND tablename='apex_memories'
+      AND indexname='apex_memories_supersedes_idx'
+  ) THEN
+    RAISE EXCEPTION 'candidate successor lookup index missing';
+  END IF;
+END;
+$index_check$;
 
 -- Self-contained positive-path fixture. All rows are rolled back after assertions.
 INSERT INTO public.apex_memories (
