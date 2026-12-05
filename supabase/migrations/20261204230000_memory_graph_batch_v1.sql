@@ -52,7 +52,7 @@ BEGIN
     LIMIT v_limit + 1
   ),
   successors AS MATERIALIZED (
-    -- A successor is meaningful only inside the same graph and visibility scope.
+    -- A successor is meaningful only inside the same sourced, non-court-facing graph.
     -- Probe only candidate IDs; the supersedes index can satisfy each bounded lookup.
     SELECT c.id
     FROM candidates AS c
@@ -61,6 +61,7 @@ BEGIN
       FROM public.apex_memories AS newer
       WHERE newer.supersedes = c.id
         AND newer.metadata->>'graph_id' = v_graph
+        AND newer.source_id IS NOT NULL
         AND newer.court_facing = false
     )
   ),
