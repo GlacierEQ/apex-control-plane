@@ -24,7 +24,7 @@ async function authorized(req:Request){
     const {data,error}=await db.rpc("verify_apex_internal_cron_token",{p_token:t});
     if(!error&&data===true) return true;
   }
-  const bearer=(req.headers.get("authorization")??"").replace(/^Bearer\\s+/i,"").trim();
+  const bearer=(req.headers.get("authorization")??"").replace(/^Bearer\s+/i,"").trim();
   return !!bearer&&safeEqual(bearer,SERVICE_ROLE);
 }
 
