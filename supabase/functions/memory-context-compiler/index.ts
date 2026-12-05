@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { parseGraphBatchLimits } from "./graph_batch_limits.ts";
 
 const SUPA_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -155,16 +156,14 @@ Deno.serve(async(req:Request)=>{
     if(cursor&&!uuidLike(cursor)){
       return new Response(JSON.stringify({error:"invalid_graph_cursor"}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
-    const rawCount=Number(body.max_records??250);
-    const rawBytes=Number(body.max_bytes??750000);
-    if(!Number.isSafeInteger(rawCount)||rawCount<1||rawCount>500
-       ||!Number.isSafeInteger(rawBytes)||rawBytes<65536||rawBytes>1000000){
+    const limits=parseGraphBatchLimits(body);
+    if(!limits){
       return new Response(JSON.stringify({error:"invalid_graph_limits"}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     const {data,error}=await db.rpc("memory_graph_batch_v1",{
       p_graph_id:graphId,p_source_id_prefix:sourcePrefix,p_after_id:cursor,
-      p_max_records:rawCount,
-      p_max_bytes:rawBytes,
+      p_max_records:limits.maxRecords,
+      p_max_bytes:limits.maxBytes,
       p_include_content:body.include_content===true
     });
     if(error){
