@@ -262,18 +262,26 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
         f"source_sha256={item.raw_sha256};",
         f"source_version={item.source_version};",
     )
-    # Parse provenance as delimited fields. Substring membership alone lets
-    # an unrelated field such as "unrelated_capture_key=<expected>;" satisfy
-    # the correlation check and falsely certify an unrelated provider task.
-    def has_field(marker: str) -> bool:
-        field = marker[:-1] if marker.endswith(";") else marker
-        return re.search(r"(?<![A-Za-z0-9_])" + re.escape(field) + r";", content) is not None
-
-    source_matches = (
-        re.search(r"(?:^|[;\s])" + re.escape(canonical_source), content) is not None
-        or re.search(r"(?:^|[;\s])" + re.escape(legacy_source), content) is not None
-    )
-    if not (source_matches and all(has_field(marker) for marker in correlation_fields)):
+    # Parse semicolon-delimited fields by exact key. Substring and regex
+    # boundary checks can accept decorated attacker-controlled field names.
+    segments = [part.strip() for part in content.split(";")]
+    source_segment = segments[0] if segments else ""
+    source_matches = source_segment in {
+        canonical_source.rstrip(";"),
+        "Non-sensitive Mem test. " + legacy_source.rstrip(";"),
+    }
+    provider_fields = {}
+    for segment in segments[1:]:
+        key, separator, field_value = segment.partition("=")
+        if separator and key.strip() not in provider_fields:
+            provider_fields[key.strip()] = field_value.strip()
+    required_fields = {
+        marker[:-1].split("=", 1)[0]: marker[:-1].split("=", 1)[1]
+        for marker in correlation_fields
+    }
+    fields_match = all(provider_fields.get(key) == value
+                       for key, value in required_fields.items())
+    if not (source_matches and fields_match):
         raise CaptureRoutingError("provider task lacks exact source correlation")
     if response.get("timeZone") != item.timezone:
         raise CaptureRoutingError("provider task timezone conflict")
