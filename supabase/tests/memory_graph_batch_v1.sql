@@ -57,6 +57,7 @@ DECLARE
   v_byte_page integer := 0;
   v_byte_result jsonb;
   v_null_source_cursor uuid;
+  v_cross_graph_target uuid;
 BEGIN
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
@@ -67,6 +68,30 @@ BEGIN
     'transactional_seed', false,
     jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','null-source-cursor','parent_key','ROOT','node_kind','evidence')
   ) RETURNING id INTO v_null_source_cursor;
+
+  SELECT id INTO v_cross_graph_target
+  FROM public.apex_memories
+  WHERE metadata->>'graph_id' = 'GLACIEREQ-MEMGRAPH-V1'
+    AND source_id LIKE 'GLACIEREQ-MEMGRAPH-V1-TEST-%'
+    AND court_facing = false
+  ORDER BY id
+  LIMIT 1;
+
+  IF v_cross_graph_target IS NULL THEN
+    RAISE EXCEPTION 'cross-graph successor fixture target missing';
+  END IF;
+
+  -- A foreign-graph successor must not change has_successor in this graph's view.
+  INSERT INTO public.apex_memories (
+    user_id, case_id, memory_type, content, source, authority_status,
+    source_id, source_type, verification_method, court_facing, supersedes, metadata
+  ) VALUES (
+    'glaciereq-sql-contract-test', NULL, 'episodic', 'foreign graph successor fixture',
+    'sql-contract-test', 'synthetic_fixture',
+    'GLACIEREQ-OTHER-GRAPH-TEST-' || gen_random_uuid()::text,
+    'test_fixture', 'transactional_seed', false, v_cross_graph_target,
+    jsonb_build_object('graph_id','GLACIEREQ-OTHER-GRAPH','node_key','foreign-successor','parent_key','ROOT','node_kind','evidence')
+  );
 
   SELECT count(*)::integer INTO v_expected
   FROM public.apex_memories
@@ -105,6 +130,10 @@ BEGIN
       IF v_item->>'source_id' LIKE 'GLACIEREQ-CLOUD-V1-%'
          AND v_item->>'node_kind' = 'cloud_file' THEN
         v_cloud_seen := v_cloud_seen + 1;
+      END IF;
+      IF (v_item->>'memory_id')::uuid = v_cross_graph_target
+         AND (v_item->>'has_successor')::boolean THEN
+        RAISE EXCEPTION 'foreign-graph successor leaked into graph result';
       END IF;
     END LOOP;
 
