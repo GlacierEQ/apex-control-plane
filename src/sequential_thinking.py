@@ -198,7 +198,10 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
                     publish_reader_error("protocol-response-queue-overflow")
                     return
         finally:
-            incoming.put(None)
+            try:
+                incoming.put(None, timeout=max(0, deadline - monotonic()))
+            except Full:
+                pass
 
     reader = Thread(target=consume, daemon=True)
     reader.start()
