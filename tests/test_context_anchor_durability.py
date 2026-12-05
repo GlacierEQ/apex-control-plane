@@ -42,7 +42,7 @@ class AnchorDurabilityTests(unittest.TestCase):
                 opened.append(fd)
                 return fd
 
-            with patch.object(bridge.os, "open", side_effect=capture_open), \\
+            with patch.object(bridge.os, "open", side_effect=capture_open), \
                  patch.object(bridge.os, "fstat", side_effect=OSError("fstat failed")):
                 with self.assertRaisesRegex(OSError, "fstat failed"):
                     bridge.secure_dir(store)
