@@ -32,6 +32,7 @@ BEGIN
     SELECT 1 FROM public.apex_memories AS cursor_row
     WHERE cursor_row.id = p_after_id
       AND cursor_row.metadata->>'graph_id' = v_graph
+      AND cursor_row.source_id IS NOT NULL
       AND cursor_row.court_facing = false
   ) THEN
     RAISE EXCEPTION 'memory_graph_cursor_scope_mismatch';
