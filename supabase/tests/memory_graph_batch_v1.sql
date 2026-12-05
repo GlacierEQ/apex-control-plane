@@ -63,7 +63,7 @@ BEGIN
     source_id, source_type, verification_method, court_facing, metadata
   ) VALUES (
     'glaciereq-sql-contract-test', NULL, 'episodic', 'invalid cursor fixture',
-    'sql-contract-test', 'operator_observation', NULL, 'test_fixture',
+    'sql-contract-test', 'synthetic_fixture', NULL, 'test_fixture',
     'transactional_seed', false,
     jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','null-source-cursor','parent_key','ROOT','node_kind','evidence')
   ) RETURNING id INTO v_null_source_cursor;
