@@ -81,8 +81,8 @@ def execute_with_recovered_context(
     # Explicitly requested fact keys must be recovered, not silently dropped.
     # This bridge accepts already-admitted Recovery snapshots as well as hosts
     # with a fact-key-aware journal recovery method.
-    if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
-        raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
+    if type(fact_keys) not in (tuple, list):
+        raise GatewayDenied("fact_keys must be an exact tuple or list sequence")
     requested_facts = tuple(fact_keys)
     if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")

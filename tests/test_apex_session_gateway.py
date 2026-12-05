@@ -182,6 +182,28 @@ class SessionGatewayTests(unittest.TestCase):
                 self.assertEqual(self.reservations, set())
                 self.assertEqual(self.saved, {})
 
+    def test_fact_key_container_subclasses_are_rejected_before_journal_read(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+
+        class TupleSubclass(tuple):
+            pass
+
+        class ListSubclass(list):
+            pass
+
+        fresh = Recovery("new-mission", "journal:empty-history-query", "", (), (), False)
+        for fact_keys in (TupleSubclass(("source-fact",)), ListSubclass(["source-fact"])):
+            with self.subTest(container=type(fact_keys).__name__):
+                journal = RecoveryJournal(fresh)
+                with self.assertRaisesRegex(GatewayDenied, "exact tuple or list"):
+                    execute_with_recovered_context(
+                        journal=journal, chat_session_id="new-session",
+                        kernel=RecordingKernel(), expected_mission_id="new-mission",
+                        apply_context=None, fact_keys=fact_keys,
+                        execute=lambda _: self.fail("untrusted fact-key container reached execution"),
+                    )
+                self.assertEqual(journal.reads, 0)
+
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
         from src.apex_session_gateway import execute_with_recovered_context
         fresh = Recovery("new-mission", "journal:empty-history-query", "", (), (), False)
