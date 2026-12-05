@@ -81,8 +81,8 @@ def execute_with_recovered_context(
     # Explicitly requested fact keys must be recovered, not silently dropped.
     # This bridge accepts already-admitted Recovery snapshots as well as hosts
     # with a fact-key-aware journal recovery method.
-    if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
-        raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
+    if type(fact_keys) not in (tuple, list):
+        raise GatewayDenied("fact_keys must be an exact built-in list or tuple")
     requested_facts = tuple(fact_keys)
     if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
@@ -403,6 +403,7 @@ def run_admitted_session(
     reconcile_context_application: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None,
     current_request: str = "",
     decision_summaries: Sequence[str] = (),
+    fact_keys: Sequence[str] = (),
 ) -> GatewayModelOutput:
     """Every turn: read -> apply -> actual thinking -> act -> write -> readback.
 
@@ -428,12 +429,11 @@ def run_admitted_session(
     if any(":" in part for part in (mission, turn, session)):
         raise GatewayDenied("ambiguous operation identity component")
 
-    if not isinstance(current_request, str):
-        raise GatewayDenied("current_request must be text when supplied")
-    if (isinstance(decision_summaries, (str, bytes))
-            or not isinstance(decision_summaries, Sequence)
-            or any(not isinstance(summary, str) or not summary.strip() for summary in decision_summaries)):
-        raise GatewayDenied("decision_summaries must be a sequence of nonempty operational summaries")
+    if type(current_request) is not str:
+        raise GatewayDenied("current_request must be exact built-in text when supplied")
+    if (type(decision_summaries) not in (tuple, list)
+            or any(type(summary) is not str or not summary.strip() for summary in decision_summaries)):
+        raise GatewayDenied("decision_summaries must be an exact built-in list or tuple of nonempty text")
     summaries = tuple(decision_summaries)
     key = ":".join((mission, "model", session, turn))
 
@@ -599,4 +599,5 @@ def run_admitted_session(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
         apply_context=apply_context_once if callable(apply_context) else None,
+        fact_keys=fact_keys,
     )
