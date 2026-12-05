@@ -319,3 +319,26 @@ def test_receipt_rejects_self_certified_independent_route_without_identity():
         assert "independent_work[0] requires" in str(exc)
     else:
         raise AssertionError("Unidentified independent route was accepted")
+
+
+def test_onnx_gate_runtime_matches_boolean_truth_table():
+    from pathlib import Path
+    import numpy as np
+    import onnxruntime as ort
+
+    model_path = Path(__file__).resolve().parents[1] / "models" / "jack_relentless_gate.onnx"
+    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    base = {
+        inp.name: np.array(inp.name != "current_blocker_present", dtype=bool)
+        for inp in sess.get_inputs()
+    }
+    assert [bool(x) for x in sess.run(None, base)] == [True, True, True]
+
+    blocked = dict(base, current_blocker_present=np.array(True, dtype=bool))
+    assert [bool(x) for x in sess.run(None, blocked)] == [False, False, True]
+
+    missing_preflight = dict(base, authority_valid=np.array(False, dtype=bool))
+    assert [bool(x) for x in sess.run(None, missing_preflight)] == [False, False, True]
+
+    missing_completion = dict(base, verification_passed=np.array(False, dtype=bool))
+    assert [bool(x) for x in sess.run(None, missing_completion)] == [True, False, True]

@@ -252,24 +252,19 @@ def _validate_complete_execution_authority(
         raise ValueError("COMPLETE requires independently verified execution evidence")
 
 
-def validate_receipt(
-    receipt: Mapping[str, object],
-    *,
-    execution_evidence_validator: ExecutionEvidenceValidator | None = None,
-) -> None:
-    """Reject structurally incomplete, self-certified, or logically false receipts."""
+def _validate_receipt_header(receipt: Mapping[str, object]) -> None:
     if receipt.get("contract_id") != CONTRACT_ID:
         raise ValueError("wrong or missing contract_id")
     if receipt.get("contract_version") != CONTRACT_VERSION:
         raise ValueError("wrong or missing contract_version")
-
     authority = _nonempty_string(receipt, "authority").upper()
     if authority != REQUIRED_AUTHORITY:
         raise ValueError(f"authority must be {REQUIRED_AUTHORITY}")
-
     for name in ("task", "objective", "canonical_owner", "next_material_action"):
         _nonempty_string(receipt, name)
 
+
+def _parse_receipt_gates(receipt: Mapping[str, object]) -> GateState:
     raw_gates = receipt.get("gates")
     if not isinstance(raw_gates, Mapping):
         raise ValueError("receipt.gates must be a fixed gate mapping")
@@ -281,77 +276,83 @@ def validate_receipt(
             f"receipt.gates must contain exactly {len(allowed)} gates; "
             f"missing={missing_names}, unknown={unknown_names}"
         )
+    return from_mapping(raw_gates)
 
-    gates = from_mapping(raw_gates)
-    try:
-        status = Status(str(receipt.get("status", "")))
-    except ValueError as exc:
-        raise ValueError("invalid receipt status") from exc
 
-    blockers = _receipt_list(receipt, "exact_blockers")
-    normalized_blockers = [str(v).strip() for v in blockers if str(v).strip()]
-    resolved_blockers = receipt.get("resolved_blockers", [])
-    if not isinstance(resolved_blockers, list):
-        raise ValueError("resolved_blockers must be a list when present")
-
+def _parse_independent_work(receipt: Mapping[str, object]) -> bool:
     independent_work = receipt.get("independent_work", [])
     if not isinstance(independent_work, list):
         raise ValueError("independent_work must be a list when present")
     for index, route in enumerate(independent_work):
-        if not isinstance(route, Mapping) or any(
+        invalid_str = not isinstance(route, Mapping) or any(
             not isinstance(route.get(key), str) or not str(route[key]).strip()
             for key in ("action", "target", "owner")
-        ) or route.get("authorized") is not True:
+        )
+        if invalid_str or route.get("authorized") is not True:
             raise ValueError(
                 f"independent_work[{index}] requires authorized=true and action/target/owner"
             )
-    independent_work_available = bool(independent_work)
+    return bool(independent_work)
 
-    sources = _receipt_list(receipt, "sources_opened")
-    actions = _receipt_list(receipt, "actions_executed")
-    verification = _receipt_list(receipt, "verification")
-    persistence = _receipt_list(receipt, "persistence_receipts")
-    readback = _receipt_list(receipt, "readback_receipts")
 
-    for index, row in enumerate(actions):
-        if not isinstance(row, Mapping):
-            raise ValueError(f"actions_executed[{index}] must be an object")
-        _validate_action_state(row, index)
+def _has_nonempty_str(items: list[object]) -> bool:
+    return any(isinstance(v, str) and v.strip() for v in items)
 
-    if (gates.resources_invoked or gates.required_sources_opened) and not any(
-        isinstance(row, Mapping) and row.get("opened") is True for row in sources
-    ):
-        raise ValueError("resource/source gates require at least one opened source receipt")
 
-    if gates.material_action_executed and not any(
+def _has_opened_source(sources: list[object]) -> bool:
+    return any(isinstance(row, Mapping) and row.get("opened") is True for row in sources)
+
+
+def _has_executed_action(actions: list[object]) -> bool:
+    return any(
         isinstance(row, Mapping)
         and row.get("executed") is True
         and str(row.get("state", "")).strip().upper() in _EXECUTED_OR_STRONGER
         for row in actions
-    ):
-        raise ValueError(
-            "material_action_executed requires an EXECUTED-or-stronger action receipt"
-        )
+    )
 
-    if gates.verification_passed and not any(
+
+def _has_passed_verification(verification: list[object]) -> bool:
+    return any(
         isinstance(row, Mapping)
         and row.get("passed") is True
         and isinstance(row.get("receipt_ref"), str)
         and bool(row.get("receipt_ref", "").strip())
         for row in verification
-    ):
+    )
+
+
+def _validate_gate_evidence(
+    gates: GateState,
+    sources: list[object],
+    actions: list[object],
+    verification: list[object],
+    persistence: list[object],
+    readback: list[object],
+) -> None:
+    for index, row in enumerate(actions):
+        if not isinstance(row, Mapping):
+            raise ValueError(f"actions_executed[{index}] must be an object")
+        _validate_action_state(row, index)
+
+    if (gates.resources_invoked or gates.required_sources_opened) and not _has_opened_source(sources):
+        raise ValueError("resource/source gates require at least one opened source receipt")
+    if gates.material_action_executed and not _has_executed_action(actions):
+        raise ValueError("material_action_executed requires an EXECUTED-or-stronger action receipt")
+    if gates.verification_passed and not _has_passed_verification(verification):
         raise ValueError("verification_passed requires a passed verification receipt")
-
-    if gates.persistence_written and not any(
-        isinstance(v, str) and v.strip() for v in persistence
-    ):
+    if gates.persistence_written and not _has_nonempty_str(persistence):
         raise ValueError("persistence_written requires persistence_receipts")
-
-    if gates.readback_verified and not any(
-        isinstance(v, str) and v.strip() for v in readback
-    ):
+    if gates.readback_verified and not _has_nonempty_str(readback):
         raise ValueError("readback_verified requires readback_receipts")
 
+
+def _validate_receipt_status(
+    status: Status,
+    gates: GateState,
+    normalized_blockers: list[str],
+    independent_work_available: bool,
+) -> None:
     expected = evaluate(
         gates,
         exact_blockers=normalized_blockers,
@@ -369,6 +370,36 @@ def validate_receipt(
         raise ValueError("EXECUTING requires full preflight or an authorized independent lane")
     if status is Status.BLOCKED and not normalized_blockers:
         raise ValueError("BLOCKED requires at least one exact blocker")
+
+
+def validate_receipt(
+    receipt: Mapping[str, object],
+    *,
+    execution_evidence_validator: ExecutionEvidenceValidator | None = None,
+) -> None:
+    """Reject structurally incomplete, self-certified, or logically false receipts."""
+    _validate_receipt_header(receipt)
+    gates = _parse_receipt_gates(receipt)
+    try:
+        status = Status(str(receipt.get("status", "")))
+    except ValueError as exc:
+        raise ValueError("invalid receipt status") from exc
+
+    blockers = _receipt_list(receipt, "exact_blockers")
+    normalized_blockers = [str(v).strip() for v in blockers if str(v).strip()]
+    resolved_blockers = receipt.get("resolved_blockers", [])
+    if not isinstance(resolved_blockers, list):
+        raise ValueError("resolved_blockers must be a list when present")
+
+    independent_work_available = _parse_independent_work(receipt)
+    sources = _receipt_list(receipt, "sources_opened")
+    actions = _receipt_list(receipt, "actions_executed")
+    verification = _receipt_list(receipt, "verification")
+    persistence = _receipt_list(receipt, "persistence_receipts")
+    readback = _receipt_list(receipt, "readback_receipts")
+
+    _validate_gate_evidence(gates, sources, actions, verification, persistence, readback)
+    _validate_receipt_status(status, gates, normalized_blockers, independent_work_available)
 
     if status is Status.COMPLETE:
         _validate_complete_execution_authority(
