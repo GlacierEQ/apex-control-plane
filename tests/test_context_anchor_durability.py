@@ -11,6 +11,25 @@ from scripts import chatgpt_context_bridge as bridge
 
 
 class AnchorDurabilityTests(unittest.TestCase):
+    def test_secure_dir_rejects_symlinked_ancestor_without_creating_outside(self):
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root)
+            outside = parent / "outside"
+            outside.mkdir(mode=0o700)
+            link = parent / "redirect"
+            link.symlink_to(outside, target_is_directory=True)
+            redirected_store = link / "store"
+            with self.assertRaises(OSError):
+                bridge.secure_dir(redirected_store, create=True)
+            self.assertFalse((outside / "store").exists())
+
+    def test_secure_dir_accepts_private_store_without_symlinked_ancestors(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = Path(root) / "private"
+            store.mkdir(mode=0o700)
+            bridge.secure_dir(store)
+            self.assertEqual(store.stat().st_mode & 0o777, 0o700)
+
     def test_anchor_file_and_parent_directory_are_fsynced_in_order(self):
         with tempfile.TemporaryDirectory() as root:
             parent = Path(root)
