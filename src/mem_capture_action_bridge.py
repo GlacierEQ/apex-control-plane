@@ -116,6 +116,14 @@ def build_capture(value: Mapping[str, Any]) -> CaptureEnvelope:
     match = ACTION_RE.fullmatch(candidate)
     descriptive_tail = DESCRIPTIVE_ACTION_TAIL_RE.search(candidate)
     if match and descriptive_tail:
+        # A relative pronoun can also occur inside a descriptive artifact title:
+        # "Build 12 that, according to the notes, was released." Do not let that
+        # noun phrase bypass the descriptive-tail guard as if it were an imperative.
+        descriptive_artifact_title = re.match(
+            r"^(?:Build\s+\d+(?:\.\d+)*|Complete\s+version\s+\d+(?:\.\d+)*)\b",
+            candidate,
+            re.IGNORECASE,
+        )
         # Relative clauses may contain parenthetical language before the
         # status predicate: "Review the report which, as noted, is available."
         relative_clause = re.search(
@@ -123,7 +131,7 @@ def build_capture(value: Mapping[str, Any]) -> CaptureEnvelope:
             candidate[:descriptive_tail.start()],
             re.IGNORECASE,
         )
-        if relative_clause is None:
+        if descriptive_artifact_title or relative_clause is None:
             match = None
     if match:
         title = match.group(1) + " " + match.group(2).strip().rstrip(".")
