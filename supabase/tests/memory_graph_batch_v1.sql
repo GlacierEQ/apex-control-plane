@@ -33,6 +33,16 @@ BEGIN
 
   BEGIN
     PERFORM public.memory_graph_batch_v1(
+      'GLACIEREQ-MEMGRAPH-V1','GLACIEREQ-MEMGRAPH-V1-',gen_random_uuid(),10,65536,false
+    );
+    RAISE EXCEPTION 'foreign cursor was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'foreign cursor was accepted' THEN RAISE; END IF;
+    IF SQLERRM <> 'memory_graph_cursor_scope_mismatch' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.memory_graph_batch_v1(
       'GLACIEREQ-MEMGRAPH-V1','OTHER-GRAPH-',NULL,10,65536,false
     );
     RAISE EXCEPTION 'invalid source prefix was accepted';
