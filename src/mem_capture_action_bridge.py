@@ -273,8 +273,12 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
     provider_fields = {}
     for segment in segments[1:]:
         key, separator, field_value = segment.partition("=")
-        if separator and key.strip() not in provider_fields:
-            provider_fields[key.strip()] = field_value.strip()
+        if not separator:
+            continue
+        normalized_key = key.strip()
+        if normalized_key in provider_fields:
+            raise CaptureRoutingError("provider task contains duplicate provenance fields")
+        provider_fields[normalized_key] = field_value.strip()
     required_fields = {
         marker[:-1].split("=", 1)[0]: marker[:-1].split("=", 1)[1]
         for marker in correlation_fields
