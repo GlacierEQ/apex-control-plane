@@ -449,7 +449,7 @@ def test_native_readback_rejects_duplicate_provenance_keys(duplicate_value):
     response = {
         **task,
         "id": "duplicate-provenance-task",
-        "content": task["content"] + repeated,
+        "content": task["content"] + "; " + repeated,
     }
     with pytest.raises(CaptureRoutingError, match="duplicate provenance fields"):
         verify_ticktick_readback(item, response)
