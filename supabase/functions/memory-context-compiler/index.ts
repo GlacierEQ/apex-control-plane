@@ -157,13 +157,14 @@ Deno.serve(async(req:Request)=>{
     }
     const rawCount=Number(body.max_records??250);
     const rawBytes=Number(body.max_bytes??750000);
-    if(!Number.isSafeInteger(rawCount)||rawCount<1||!Number.isSafeInteger(rawBytes)||rawBytes<65536){
+    if(!Number.isSafeInteger(rawCount)||rawCount<1||rawCount>500
+       ||!Number.isSafeInteger(rawBytes)||rawBytes<65536||rawBytes>1000000){
       return new Response(JSON.stringify({error:"invalid_graph_limits"}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     const {data,error}=await db.rpc("memory_graph_batch_v1",{
       p_graph_id:graphId,p_source_id_prefix:sourcePrefix,p_after_id:cursor,
-      p_max_records:Math.min(rawCount,500),
-      p_max_bytes:Math.min(rawBytes,1000000),
+      p_max_records:rawCount,
+      p_max_bytes:rawBytes,
       p_include_content:body.include_content===true
     });
     if(error){
