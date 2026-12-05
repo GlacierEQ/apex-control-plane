@@ -583,3 +583,13 @@ def test_imperative_relative_status_clause_with_parenthetical_remains_executable
     item = build_capture({**CAPTURE, "raw_text": raw_text})
     assert item.categories == ("ACTION", "COMMITMENT")
     assert item.title == raw_text.rstrip(".")
+
+@pytest.mark.parametrize("raw_text", [
+    "Build 12 that, according to the release notes, was released.",
+    "Complete version 4.1 that, as the changelog confirms, is available.",
+])
+def test_descriptive_artifact_titles_with_relative_status_clause_remain_references(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("REFERENCE",)
+    assert item.title is None
+    assert item.due_date is None
