@@ -267,11 +267,6 @@ def test_native_readback_rejects_substring_only_provenance_and_wrong_version():
         })
 
 
-@pytest.mark.parametrize("field_name", [
-    "unrelated_capture_key",
-    "prefix_source_sha256",
-    "other_source_version",
-])
 def test_native_readback_rejects_source_label_embedded_in_unrelated_text():
     item = build_capture(CAPTURE)
     expected = make_ticktick_task(item)["task"]
@@ -286,6 +281,11 @@ def test_native_readback_rejects_source_label_embedded_in_unrelated_text():
         )
 
 
+@pytest.mark.parametrize("field_name", [
+    "unrelated_capture_key",
+    "prefix_source_sha256",
+    "other_source_version",
+])
 def test_native_readback_rejects_provenance_values_under_unrelated_field_names(field_name):
     item = build_capture(CAPTURE)
     expected = make_ticktick_task(item)["task"]
