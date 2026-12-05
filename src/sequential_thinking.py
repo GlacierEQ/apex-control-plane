@@ -156,7 +156,7 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
     args = _arguments(request)
     try:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.DEVNULL, text=True,
+                                   stderr=subprocess.DEVNULL, text=False,
                                    env={**os.environ, "DISABLE_THOUGHT_LOGGING": "true"})
     except OSError as exc:
         raise SequentialThinkingError("server-start-failed") from exc
@@ -188,7 +188,7 @@ def invoke_sequential_thinking(request: ThinkingRequest, *, timeout: float = 30.
         completed: Queue = Queue()
         def write() -> None:
             try:
-                process.stdin.write(json.dumps(value) + "\n")
+                process.stdin.write((json.dumps(value) + "\n").encode("utf-8"))
                 process.stdin.flush()
             except (OSError, ValueError) as exc:
                 completed.put(exc)
