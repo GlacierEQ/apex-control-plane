@@ -20,7 +20,7 @@ SELECT
   'glaciereq-sql-contract-test',
   CASE WHEN g % 2 = 0 THEN 'GLACIEREQ-TEST-CASE' ELSE NULL END,
   'episodic',
-  'Disposable graph-batch contract fixture ' || g,
+  repeat('Disposable graph-batch contract fixture ' || g || ' ',20),
   'sql-contract-test',
   'operator_observation',
   CASE WHEN g = 1
@@ -34,7 +34,8 @@ SELECT
     'graph_id','GLACIEREQ-MEMGRAPH-V1',
     'node_key','sql-contract-test-' || g,
     'parent_key','ROOT',
-    'node_kind',CASE WHEN g = 1 THEN 'cloud_file' ELSE 'evidence' END
+    'node_kind',CASE WHEN g = 1 THEN 'cloud_file' ELSE 'evidence' END,
+    'fixture_padding',repeat('x',1200)
   )
 FROM generate_series(1,51) AS g;
 
@@ -47,6 +48,10 @@ DECLARE
   v_cloud_seen integer := 0;
   v_expected integer := 0;
   v_page integer := 0;
+  v_byte_after uuid := NULL;
+  v_byte_seen integer := 0;
+  v_byte_page integer := 0;
+  v_byte_result jsonb;
 BEGIN
   SELECT count(*)::integer INTO v_expected
   FROM public.apex_memories
@@ -99,6 +104,29 @@ BEGIN
   IF v_seen <> v_expected THEN
     RAISE EXCEPTION 'graph completeness mismatch: seen %, expected %', v_seen, v_expected;
   END IF;
+  -- Byte-budget pagination must continue even when the record limit is not reached.
+  -- With padded metadata, the 64 KiB budget returns fewer than 500 records per page.
+  LOOP
+    v_byte_result := public.memory_graph_batch_v1(
+      'GLACIEREQ-MEMGRAPH-V1',
+      'GLACIEREQ-MEMGRAPH-V1-',
+      v_byte_after, 500, 65536, false
+    );
+    v_byte_page := v_byte_page + 1;
+    v_byte_seen := v_byte_seen + (v_byte_result->>'item_count')::integer;
+    IF (v_byte_result->>'has_more')::boolean = false THEN
+      EXIT;
+    END IF;
+    v_byte_after := NULLIF(v_byte_result->>'after_id','')::uuid;
+    IF v_byte_after IS NULL THEN
+      RAISE EXCEPTION 'byte-truncated page omitted continuation cursor';
+    END IF;
+  END LOOP;
+  IF v_byte_seen <> v_expected OR v_byte_page < 2 THEN
+    RAISE EXCEPTION 'byte-budget pagination mismatch: seen %, expected %, pages %',
+      v_byte_seen, v_expected, v_byte_page;
+  END IF;
+
   IF v_cloud_seen < 1 THEN
     RAISE EXCEPTION 'provider-namespaced cloud-file nodes were excluded';
   END IF;
