@@ -31,14 +31,32 @@ def fail(reason):
     raise ValueError(reason)
 
 def secure_dir(path, *, create=False):
-    if create:
-        path.mkdir(parents=True, mode=0o700, exist_ok=True)
-    # File-descriptor inspection avoids path-check / symlink races.
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    # Walk from the filesystem root with dir_fd-relative opens. O_NOFOLLOW on
+    # only the final path component is insufficient: an ancestor symlink can
+    # redirect an apparently private store outside the operator-selected tree.
+    absolute = Path(os.path.abspath(path))
+    parts = absolute.parts
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(parts[0], flags)
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
-            fail("expected owner-private directory: " + str(path))
+        descendants = parts[1:]
+        for index, component in enumerate(descendants):
+            try:
+                next_fd = os.open(component, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(component, mode=0o700, dir_fd=fd)
+                next_fd = os.open(component, flags, dir_fd=fd)
+            info = os.fstat(next_fd)
+            if not stat.S_ISDIR(info.st_mode):
+                os.close(next_fd)
+                fail("expected directory: " + str(absolute))
+            if index == len(descendants) - 1 and info.st_mode & 0o077:
+                os.close(next_fd)
+                fail("expected owner-private directory: " + str(absolute))
+            os.close(fd)
+            fd = next_fd
     finally:
         os.close(fd)
 
