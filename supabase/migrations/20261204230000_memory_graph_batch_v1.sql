@@ -24,11 +24,12 @@ BEGIN
     RAISE EXCEPTION 'memory_graph_scope_invalid';
   END IF;
 
+  -- Prefix is a caller scope assertion; metadata.graph_id is the authoritative selector.
+  -- This deliberately includes graph nodes with provider-specific source namespaces.
   -- A continuation cursor must belong to this exact graph; a foreign UUID fails closed.
   IF p_after_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.apex_memories AS cursor_row
     WHERE cursor_row.id = p_after_id
-      AND left(cursor_row.source_id,length(v_prefix)) = v_prefix
       AND cursor_row.metadata->>'graph_id' = v_graph
       AND cursor_row.court_facing = false
   ) THEN
@@ -43,7 +44,6 @@ BEGIN
     FROM public.apex_memories AS a
     WHERE (p_after_id IS NULL OR a.id > p_after_id)
       AND a.source_id IS NOT NULL
-      AND left(a.source_id,length(v_prefix)) = v_prefix
       AND a.metadata->>'graph_id' = v_graph
       AND a.court_facing = false
     ORDER BY a.id
@@ -107,6 +107,13 @@ BEGIN
     'items',p.items
   ) INTO v_result
   FROM page p;
+
+  -- Never return an empty page with a live cursor: that would make a byte-budget
+  -- overflow indistinguishable from completion and could strand the caller forever.
+  IF (v_result->>'item_count')::integer = 0
+     AND (v_result->>'has_more')::boolean THEN
+    RAISE EXCEPTION 'memory_graph_record_exceeds_page_budget';
+  END IF;
   RETURN v_result;
 END;
 $function$;
