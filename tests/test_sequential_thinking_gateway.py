@@ -341,6 +341,22 @@ for line in sys.stdin:
             with self.assertRaisesRegex(SequentialThinkingError, 'protocol-response-too-large'):
                 invoke_sequential_thinking(request)
 
+    def test_aggregate_protocol_stream_is_bounded(self):
+        server = self.root / 'aggregate_oversized_stream.py'
+        server.write_text('''import json,sys
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    for _ in range(5):
+        print(json.dumps({'jsonrpc':'2.0','method':'notifications/message',
+                          'params':{'padding':'x' * 900000}}), flush=True)
+''')
+        request = ThinkingRequest('mission:model:session:aggregate-oversized', 'mission', 'session',
+                                  'aggregate-oversized', 'Continue', 'source', '1', (), ())
+        with patch('src.sequential_thinking._command', return_value=[sys.executable, str(server)]):
+            with self.assertRaisesRegex(SequentialThinkingError, 'protocol-stream-too-large'):
+                invoke_sequential_thinking(request)
+
     def test_multibyte_protocol_line_is_rejected_by_byte_limit(self):
         server = self.root / 'multibyte_oversized_line.py'
         server.write_text('''import json,sys
