@@ -56,7 +56,18 @@ DECLARE
   v_byte_seen integer := 0;
   v_byte_page integer := 0;
   v_byte_result jsonb;
+  v_null_source_cursor uuid;
 BEGIN
+  INSERT INTO public.apex_memories (
+    user_id, case_id, memory_type, content, source, authority_status,
+    source_id, source_type, verification_method, court_facing, metadata
+  ) VALUES (
+    'glaciereq-sql-contract-test', NULL, 'episodic', 'invalid cursor fixture',
+    'sql-contract-test', 'operator_observation', NULL, 'test_fixture',
+    'transactional_seed', false,
+    jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','null-source-cursor','parent_key','ROOT','node_kind','evidence')
+  ) RETURNING id INTO v_null_source_cursor;
+
   SELECT count(*)::integer INTO v_expected
   FROM public.apex_memories
   WHERE metadata->>'graph_id' = 'GLACIEREQ-MEMGRAPH-V1'
@@ -137,6 +148,16 @@ BEGIN
   IF v_page < 2 THEN
     RAISE EXCEPTION 'expected bounded pagination across the full graph';
   END IF;
+
+  BEGIN
+    PERFORM public.memory_graph_batch_v1(
+      'GLACIEREQ-MEMGRAPH-V1','GLACIEREQ-MEMGRAPH-V1-',v_null_source_cursor,10,65536,false
+    );
+    RAISE EXCEPTION 'null-source cursor was accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'null-source cursor was accepted' THEN RAISE; END IF;
+    IF SQLERRM <> 'memory_graph_cursor_scope_mismatch' THEN RAISE; END IF;
+  END;
 
   BEGIN
     PERFORM public.memory_graph_batch_v1(
