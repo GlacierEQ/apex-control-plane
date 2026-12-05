@@ -262,8 +262,18 @@ def verify_ticktick_readback(item: CaptureEnvelope, response: Mapping[str, Any])
         f"source_sha256={item.raw_sha256};",
         f"source_version={item.source_version};",
     )
-    if not ((canonical_source in content or legacy_source in content)
-            and all(marker in content for marker in correlation_fields)):
+    # Parse provenance as delimited fields. Substring membership alone lets
+    # an unrelated field such as "unrelated_capture_key=<expected>;" satisfy
+    # the correlation check and falsely certify an unrelated provider task.
+    def has_field(marker: str) -> bool:
+        field = marker[:-1] if marker.endswith(";") else marker
+        return re.search(r"(?<![A-Za-z0-9_])" + re.escape(field) + r";", content) is not None
+
+    source_matches = (
+        re.search(r"(?:^|[;\\s])" + re.escape(canonical_source), content) is not None
+        or re.search(r"(?:^|[;\\s])" + re.escape(legacy_source), content) is not None
+    )
+    if not (source_matches and all(has_field(marker) for marker in correlation_fields)):
         raise CaptureRoutingError("provider task lacks exact source correlation")
     if response.get("timeZone") != item.timezone:
         raise CaptureRoutingError("provider task timezone conflict")
