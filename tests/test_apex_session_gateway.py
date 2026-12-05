@@ -134,9 +134,11 @@ class SessionGatewayTests(unittest.TestCase):
         return self.saved[key]
 
     def invoke(self, *, model=None, resolve_source=None, expected="case-A",
-               apply=None, persist=None, readback=None, invocation_id="turn-1"):
+               apply=None, persist=None, readback=None, invocation_id="turn-1",
+               journal=None, fact_keys=()):
         return run_admitted_session(
-            journal=ExistingJournal(), chat_session_id="new-session-1",
+            journal=journal if journal is not None else ExistingJournal(),
+            chat_session_id="new-session-1",
             kernel=RecordingKernel(), expected_mission_id=expected,
             invocation_id=invocation_id,
             apply_context=apply if apply is not None else self.apply,
@@ -146,6 +148,7 @@ class SessionGatewayTests(unittest.TestCase):
             persist=persist if persist is not None else self.persist,
             readback=readback if readback is not None else self.readback,
             context_store=self.context_store,
+            fact_keys=fact_keys,
         )
 
     def test_context_application_must_match_recovered_source_before_reservation(self):
@@ -541,6 +544,66 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.events, ["apply"])
         self.assertNotIn("model", self.events)
         self.assertEqual(self.reservations, set())
+
+
+    def test_run_admitted_session_forwards_explicit_fact_keys_to_live_recovery(self):
+        class FactJournal:
+            def __init__(self):
+                self.calls = []
+
+            def recover(self, session, mission, *, fact_keys=()):
+                self.calls.append((session, mission, fact_keys))
+                return Recovery(
+                    mission_id=mission,
+                    source_ref="original:user:middle",
+                    cursor="cursor-7",
+                    corrections=("preserve the complete mission scope",),
+                    facts=tuple(fact_keys),
+                    material_context_found=True,
+                )
+
+        journal = FactJournal()
+
+        def model(receipt):
+            self.assertEqual(receipt.recovery.facts, ("decision", "deadline"))
+            return self.model(receipt)
+
+        self.invoke(
+            model=model,
+            journal=journal,
+            fact_keys=("decision", "deadline"),
+            invocation_id="fact-keys-turn",
+        )
+        self.assertEqual(
+            journal.calls,
+            [("new-session-1", "case-A", ("decision", "deadline"))],
+        )
+        self.assertEqual(self.events, ["apply", "model", "reserve", "persist", "readback"])
+
+    def test_fact_key_container_subclass_is_rejected_before_live_journal_read(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+
+        class FactKeys(tuple):
+            pass
+
+        journal = RecoveryJournal(
+            Recovery(
+                "case-A", "original:user:middle", "cursor-7",
+                ("preserve the complete mission scope",), (), True,
+            )
+        )
+        with self.assertRaisesRegex(GatewayDenied, "exact built-in list or tuple"):
+            execute_with_recovered_context(
+                journal=journal,
+                chat_session_id="new-session-1",
+                kernel=RecordingKernel(),
+                expected_mission_id="case-A",
+                apply_context=self.apply,
+                execute=lambda receipt: self.fail("must not execute"),
+                fact_keys=FactKeys(("decision",)),
+            )
+        self.assertEqual(journal.reads, 0)
+        self.assertEqual(self.events, [])
 
 
 if __name__ == "__main__":
