@@ -1,35 +1,72 @@
 -- Run after the graph-batch migration in a disposable/test database or controlled SQL test session.
+-- The graph intentionally contains provider-specific source namespaces (e.g. GLACIEREQ-CLOUD-V1).
 DO $test$
 DECLARE
   v jsonb;
   v_item jsonb;
+  v_after uuid := NULL;
+  v_seen integer := 0;
+  v_cloud_seen integer := 0;
+  v_expected integer := 0;
+  v_page integer := 0;
 BEGIN
-  v := public.memory_graph_batch_v1(
-    'GLACIEREQ-MEMGRAPH-V1',
-    'GLACIEREQ-MEMGRAPH-V1-',
-    NULL, 50, 500000, false
-  );
-  IF (v->>'item_count')::integer < 1 THEN
-    RAISE EXCEPTION 'expected graph records';
-  END IF;
-  IF v->>'metadata_included' <> 'true' OR v->>'content_included' <> 'false' THEN
-    RAISE EXCEPTION 'metadata-first contract violated';
-  END IF;
-  IF v->>'page_sha256' IS NULL OR length(v->>'page_sha256') <> 64 THEN
-    RAISE EXCEPTION 'missing stable page digest';
-  END IF;
-  FOR v_item IN SELECT value FROM jsonb_array_elements(v->'items')
+  SELECT count(*)::integer INTO v_expected
+  FROM public.apex_memories
+  WHERE metadata->>'graph_id' = 'GLACIEREQ-MEMGRAPH-V1'
+    AND source_id IS NOT NULL
+    AND court_facing = false;
+
   LOOP
-    IF v_item->>'graph_id' <> 'GLACIEREQ-MEMGRAPH-V1'
-       OR left(v_item->>'source_id',length('GLACIEREQ-MEMGRAPH-V1-')) <> 'GLACIEREQ-MEMGRAPH-V1-'
-       OR v_item->>'court_facing' <> 'false'
-       OR v_item ? 'content'
-       OR NOT (v_item ? 'node_key')
-       OR NOT (v_item ? 'parent_key')
-       OR NOT (v_item ? 'case_id') THEN
-      RAISE EXCEPTION 'graph isolation or metadata contract violated';
+    v := public.memory_graph_batch_v1(
+      'GLACIEREQ-MEMGRAPH-V1',
+      'GLACIEREQ-MEMGRAPH-V1-',
+      v_after, 50, 500000, false
+    );
+    v_page := v_page + 1;
+
+    IF (v->>'item_count')::integer = 0 AND (v->>'has_more')::boolean THEN
+      RAISE EXCEPTION 'empty page returned with continuation';
+    END IF;
+    IF v->>'metadata_included' <> 'true' OR v->>'content_included' <> 'false' THEN
+      RAISE EXCEPTION 'metadata-first contract violated';
+    END IF;
+    IF v->>'page_sha256' IS NULL OR length(v->>'page_sha256') <> 64 THEN
+      RAISE EXCEPTION 'missing stable page digest';
+    END IF;
+
+    FOR v_item IN SELECT value FROM jsonb_array_elements(v->'items')
+    LOOP
+      IF v_item->>'graph_id' <> 'GLACIEREQ-MEMGRAPH-V1'
+         OR v_item->>'court_facing' <> 'false'
+         OR v_item ? 'content'
+         OR NOT (v_item ? 'node_key')
+         OR NOT (v_item ? 'parent_key')
+         OR NOT (v_item ? 'case_id') THEN
+        RAISE EXCEPTION 'graph isolation or metadata contract violated';
+      END IF;
+      IF v_item->>'source_id' LIKE 'GLACIEREQ-CLOUD-V1-%'
+         AND v_item->>'node_kind' = 'cloud_file' THEN
+        v_cloud_seen := v_cloud_seen + 1;
+      END IF;
+    END LOOP;
+
+    v_seen := v_seen + (v->>'item_count')::integer;
+    v_after := NULLIF(v->>'after_id','')::uuid;
+    EXIT WHEN (v->>'has_more')::boolean = false;
+    IF v_after IS NULL THEN
+      RAISE EXCEPTION 'continuation missing after non-final page';
     END IF;
   END LOOP;
+
+  IF v_seen <> v_expected THEN
+    RAISE EXCEPTION 'graph completeness mismatch: seen %, expected %', v_seen, v_expected;
+  END IF;
+  IF v_cloud_seen < 1 THEN
+    RAISE EXCEPTION 'provider-namespaced cloud-file nodes were excluded';
+  END IF;
+  IF v_page < 2 THEN
+    RAISE EXCEPTION 'expected bounded pagination across the full graph';
+  END IF;
 
   BEGIN
     PERFORM public.memory_graph_batch_v1(
