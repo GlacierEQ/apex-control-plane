@@ -33,6 +33,12 @@ jobs:
         run: |
           python -m pip install --upgrade pytest
           PYTHONPATH=src:. python -m pytest -q tests/
+      - name: Set up Deno for graph contract tests
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test strict graph-batch request limits
+        run: deno test supabase/functions/memory-context-compiler/graph_batch_limits_test.ts
       - name: Restore prior GitHub source observation checkpoint
         id: restore_feedback
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.full_test_suite.outcome == 'success' }}
