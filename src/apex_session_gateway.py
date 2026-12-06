@@ -70,7 +70,7 @@ def execute_with_recovered_context(
     # This bridge accepts already-admitted Recovery snapshots as well as hosts
     # with a fact-key-aware journal recovery method.
     if type(fact_keys) not in (tuple, list):
-        raise GatewayDenied("fact_keys must be an exact list or tuple of nonempty strings")
+        raise GatewayDenied("fact_keys must be an exact list or tuple sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
     if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
