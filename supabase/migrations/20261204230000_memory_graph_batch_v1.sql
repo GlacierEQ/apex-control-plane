@@ -113,7 +113,13 @@ BEGIN
     'max_records',v_limit,'max_bytes',v_bytes,
     'item_count',p.item_count,'item_bytes',p.item_bytes,
     'after_id',p.next_after_id,
-    'has_more',EXISTS (SELECT 1 FROM candidates AS remaining WHERE remaining.id > p.next_after_id),
+    -- If no row fits the byte budget, next_after_id is NULL. Preserve the fact
+    -- that candidates exist so the zero-row guard below raises instead of
+    -- returning an empty terminal page that silently loses the oversized row.
+    'has_more',EXISTS (
+      SELECT 1 FROM candidates AS remaining
+      WHERE p.next_after_id IS NULL OR remaining.id > p.next_after_id
+    ),
     'page_sha256',encode(extensions.digest(p.items::text,'sha256'),'hex'),
     'items',p.items
   ) INTO v_result
