@@ -544,5 +544,73 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(applied, ["cursor-7"])
         self.assertEqual(receipts[0].application_ref, "application:cursor-bound")
 
+
+
+    def test_source_assertion_subclass_rejected_before_persistence(self):
+        class AssertionSubclass(SourceAssertion):
+            pass
+        forged = AssertionSubclass(**vars(self.user_assertion))
+        def model(receipt):
+            return GatewayModelOutput("forged", (forged,), (), receipt.recovery.corrections)
+        with self.assertRaisesRegex(GatewayDenied, "exact SourceAssertion"):
+            self.invoke(model=model)
+        self.assertEqual(self.saved, {})
+        self.assertEqual(len(self.reservations), 1)
+
+    def test_gateway_model_output_subclass_rejected_before_persistence(self):
+        class OutputSubclass(GatewayModelOutput):
+            pass
+        def model(receipt):
+            return OutputSubclass("forged", (), (), receipt.recovery.corrections)
+        with self.assertRaisesRegex(GatewayDenied, "exact structured gateway output"):
+            self.invoke(model=model)
+        self.assertEqual(self.saved, {})
+        self.assertEqual(len(self.reservations), 1)
+
+    def test_memory_proposal_subclass_rejected_before_persistence(self):
+        class ProposalSubclass(MemoryProposal):
+            pass
+        forged = ProposalSubclass("user_fact", self.user_assertion)
+        def model(receipt):
+            return GatewayModelOutput(
+                "forged", (self.user_assertion,), (forged,), receipt.recovery.corrections
+            )
+        with self.assertRaisesRegex(GatewayDenied, "exact MemoryProposal"):
+            self.invoke(model=model)
+        self.assertEqual(self.saved, {})
+        self.assertEqual(len(self.reservations), 1)
+
+    def test_origin_record_subclass_rejected_on_independent_source_readback(self):
+        class OriginSubclass(OriginRecord):
+            pass
+        def resolve(_ref):
+            return OriginSubclass("user", USER_MIDDLE.encode("utf-8"))
+        with self.assertRaisesRegex(GatewayDenied, "exact original bytes and speaker"):
+            self.invoke(resolve_source=resolve)
+        self.assertEqual(self.saved, {})
+        self.assertEqual(len(self.reservations), 1)
+
+    def test_corrections_tuple_subclass_rejected_before_persistence(self):
+        class CorrectionsSubclass(tuple):
+            pass
+        def model(receipt):
+            return GatewayModelOutput(
+                "forged", (), (), CorrectionsSubclass(receipt.recovery.corrections)
+            )
+        with self.assertRaisesRegex(GatewayDenied, "immutable tuples"):
+            self.invoke(model=model)
+        self.assertEqual(self.saved, {})
+        self.assertEqual(len(self.reservations), 1)
+
+    def test_required_text_rejects_string_subclasses_before_callbacks(self):
+        class TextSubclass(str):
+            pass
+        with self.assertRaisesRegex(GatewayDenied, "exact nonempty text"):
+            self.invoke(expected=TextSubclass("case-A"))
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.reservations, set())
+        self.assertEqual(self.saved, {})
+
+
 if __name__ == "__main__":
     unittest.main()
