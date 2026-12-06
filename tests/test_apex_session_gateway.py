@@ -627,5 +627,45 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.saved, {})
 
 
+    def test_fact_keys_reject_sequence_subclasses_before_callbacks(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+
+        class ForgedSequence(tuple):
+            pass
+
+        recovered = Recovery(
+            "case-A", "spiral-journal:head", "cursor-42", (), (), True
+        )
+        events = []
+        with self.assertRaisesRegex(GatewayDenied, "exact list or tuple"):
+            execute_with_recovered_context(
+                journal=recovered,
+                chat_session_id="session",
+                kernel=RecordingKernel(),
+                expected_mission_id="case-A",
+                fact_keys=ForgedSequence(("required-fact",)),
+                apply_context=lambda value: events.append("apply"),
+                before_execute=lambda: events.append("reserve") or True,
+                execute=lambda value: self.fail("forged fact-key sequence was admitted"),
+            )
+        self.assertEqual(events, [])
+
+    def test_fact_keys_accept_exact_builtin_tuple(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        recovered = Recovery(
+            "case-A", "spiral-journal:head", "cursor-42", (), ("required-fact",), True
+        )
+        receipt = execute_with_recovered_context(
+            journal=recovered,
+            chat_session_id="session",
+            kernel=RecordingKernel(),
+            expected_mission_id="case-A",
+            fact_keys=("required-fact",),
+            apply_context=self.apply,
+            execute=lambda value: value,
+        )
+        self.assertEqual(receipt.recovery.facts, ("required-fact",))
+
+
 if __name__ == "__main__":
     unittest.main()
