@@ -99,7 +99,7 @@ class SessionGatewayTests(unittest.TestCase):
             readback=readback if readback is not None else self.readback,
         )
 
-    def test_context_application_must_match_recovered_source_before_reservation(self):
+    def test_context_application_must_match_recovered_source_after_reservation(self):
         base = {
             "mission_id": "case-A",
             "source_ref": "original:user:middle",
@@ -218,7 +218,7 @@ class SessionGatewayTests(unittest.TestCase):
     def test_valid_source_matched_correction_precedes_model_and_durable_readback(self):
         output = self.invoke()
         self.assertEqual(output.text, "The user explicitly corrected the assistant interpretation.")
-        self.assertEqual(self.events, ["apply", "reserve", "model", "persist", "readback"])
+        self.assertEqual(self.events, ["reserve", "apply", "model", "persist", "readback"])
         checkpoint = next(iter(self.saved.values()))
         self.assertEqual(checkpoint.mission_id, "case-A")
         self.assertEqual(checkpoint.cursor, "cursor-7")
@@ -297,7 +297,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve"])
+        self.assertEqual(self.events, ["reserve", "apply"])
         self.assertEqual(len(self.saved), 1)
 
     def test_wrong_mission_never_runs_model(self):
@@ -364,11 +364,11 @@ class SessionGatewayTests(unittest.TestCase):
             raise RuntimeError("model failed after invocation")
         with self.assertRaisesRegex(RuntimeError, "model failed"):
             self.invoke(model=raises)
-        self.assertEqual(self.events, ["apply", "reserve", "model"])
+        self.assertEqual(self.events, ["reserve", "apply", "model"])
         self.assertEqual(self.saved, {})
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "model", "apply", "reserve"])
+        self.assertEqual(self.events, ["reserve", "apply", "model", "reserve"])
 
 if __name__ == "__main__":
     unittest.main()
