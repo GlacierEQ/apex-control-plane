@@ -99,6 +99,10 @@ def execute_with_recovered_context(
         raise GatewayDenied("recovered cursor must be text")
     material = bool(recovery.material_context_found or recovery.corrections
                     or recovery.facts or recovery.cursor.strip())
+    # Fail a missing application capability before reserving an operation.
+    # Once application is possible, reservation must precede its callback.
+    if material and not callable(apply_context):
+        raise GatewayDenied("historical context application callback required")
     # A durable operation reservation must precede any context-application
     # callback: a crash during application must not permit blind replay.
     if before_execute is not None:
@@ -113,8 +117,6 @@ def execute_with_recovered_context(
             raise GatewayDenied("durable reservation unavailable before context application") from exc
     application = None
     if material:
-        if not callable(apply_context):
-            raise GatewayDenied("historical context application callback required")
         application = apply_context(recovery)
         if not isinstance(application, ContextApplication):
             raise GatewayDenied("context application must be a ContextApplication")
