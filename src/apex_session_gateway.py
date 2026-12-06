@@ -52,6 +52,7 @@ def execute_with_recovered_context(
     expected_mission_id: str,
     execute: Callable[[AdmissionReceipt], Any],
     apply_context: Callable[[Any], ContextApplication] | None,
+    before_execute: Callable[[], bool] | None = None,
     fact_keys: Sequence[str] = (),
 ) -> Any:
     """Recover, apply, then execute -- all from host-supplied objects.
@@ -98,6 +99,18 @@ def execute_with_recovered_context(
         raise GatewayDenied("recovered cursor must be text")
     material = bool(recovery.material_context_found or recovery.corrections
                     or recovery.facts or recovery.cursor.strip())
+    # A durable operation reservation must precede any context-application
+    # callback: a crash during application must not permit blind replay.
+    if before_execute is not None:
+        if not callable(before_execute):
+            raise GatewayDenied("pre-application reservation callback required")
+        try:
+            if before_execute() is not True:
+                raise GatewayDenied("operation already reserved; reconcile before replay")
+        except GatewayDenied:
+            raise
+        except Exception as exc:
+            raise GatewayDenied("durable reservation unavailable before context application") from exc
     application = None
     if material:
         if not callable(apply_context):
@@ -333,17 +346,15 @@ def run_admitted_session(
     if any(":" in part for part in (mission, turn, session)):
         raise GatewayDenied("ambiguous operation identity component")
 
-    def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
-        # Reservation occurs BEFORE any potentially effectful model callback.
-        # On failure the reservation stays reserved: a host must reconcile
-        # provider state before retrying an uncertain invocation.
-        key = ":".join((mission, "model", session, turn))
+    key = ":".join((mission, "model", session, turn))
+
+    def reserve_before_context() -> bool:
         try:
-            reserved = reserve(key)
+            return reserve(key)
         except Exception as exc:
             raise GatewayDenied("durable reservation unavailable") from exc
-        if reserved is not True:
-            raise GatewayDenied("operation already reserved; reconcile before replay")
+
+    def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
         output = invoke_model(receipt)
         _validate_output(output, receipt, resolve_source)
         envelope = ContinuationEnvelope(
@@ -378,5 +389,5 @@ def run_admitted_session(
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=apply_context, before_execute=reserve_before_context,
     )
