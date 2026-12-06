@@ -113,7 +113,7 @@ BEGIN
     'max_records',v_limit,'max_bytes',v_bytes,
     'item_count',p.item_count,'item_bytes',p.item_bytes,
     'after_id',p.next_after_id,
-    'has_more',(SELECT count(*) FROM candidates)>p.item_count,
+    'has_more',(SELECT count(*) FROM candidates)>v_limit,
     'page_sha256',encode(extensions.digest(p.items::text,'sha256'),'hex'),
     'items',p.items
   ) INTO v_result
