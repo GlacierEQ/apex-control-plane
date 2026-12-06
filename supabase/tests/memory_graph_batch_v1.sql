@@ -59,6 +59,7 @@ DECLARE
   v_null_source_cursor uuid;
   v_cross_graph_target uuid;
   v_valid_successor_target uuid;
+  v_oversize_error boolean := false;
 BEGIN
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
@@ -91,7 +92,6 @@ BEGIN
     RAISE EXCEPTION 'successor fixture targets missing';
   END IF;
 
-  -- Foreign-graph and unsourced successors must not leak into this graph's view.
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
     source_id, source_type, verification_method, court_facing, supersedes, metadata
@@ -113,7 +113,6 @@ BEGIN
     jsonb_build_object('graph_id','GLACIEREQ-MEMGRAPH-V1','node_key','unsourced-successor','parent_key','ROOT','node_kind','evidence')
   );
 
-  -- A sourced, non-court-facing successor in the same graph remains visible.
   INSERT INTO public.apex_memories (
     user_id, case_id, memory_type, content, source, authority_status,
     source_id, source_type, verification_method, court_facing, supersedes, metadata
@@ -184,8 +183,6 @@ BEGIN
   IF v_seen <> v_expected THEN
     RAISE EXCEPTION 'graph completeness mismatch: seen %, expected %', v_seen, v_expected;
   END IF;
-  -- Byte-budget pagination must continue even when the record limit is not reached.
-  -- With padded metadata, the 64 KiB budget returns fewer than 500 records per page.
   LOOP
     v_byte_result := public.memory_graph_batch_v1(
       'GLACIEREQ-MEMGRAPH-V1',
@@ -212,6 +209,31 @@ BEGIN
   END IF;
   IF v_page < 2 THEN
     RAISE EXCEPTION 'expected bounded pagination across the full graph';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.apex_memories (
+      user_id, case_id, memory_type, content, source, authority_status,
+      source_id, source_type, verification_method, court_facing, metadata
+    ) VALUES (
+      'glaciereq-sql-contract-test', NULL, 'episodic', 'oversized metadata fixture',
+      'sql-contract-test', 'synthetic_fixture',
+      'GLACIEREQ-OVERSIZE-V1-' || gen_random_uuid()::text,
+      'test_fixture', 'transactional_seed', false,
+      jsonb_build_object('graph_id','GLACIEREQ-OVERSIZE-V1','node_key','oversized','parent_key','ROOT','node_kind','evidence','padding',repeat('x',70000))
+    );
+    PERFORM public.memory_graph_batch_v1(
+      'GLACIEREQ-OVERSIZE-V1','GLACIEREQ-OVERSIZE-V1-',NULL,10,65536,false
+    );
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'memory_graph_record_exceeds_page_budget' THEN
+      v_oversize_error := true;
+    ELSE
+      RAISE;
+    END IF;
+  END;
+  IF NOT v_oversize_error THEN
+    RAISE EXCEPTION 'oversized first record silently returned an empty page';
   END IF;
 
   BEGIN
