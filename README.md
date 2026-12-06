@@ -8,17 +8,18 @@ The repository contains local control-plane and audit mechanisms for:
 - explicit separation of facts, allegations, inferences, hypotheses, proposals, and recommendations;
 - deterministic timeline/deadline projections;
 - analytical threat signals with required alternative explanations;
-- recommendation generation with hard human-review and external-action denial;
+- source-bound recommendations and authorized host execution with provider readback;
 - connector retries, circuit breakers, dead-letter capture, and audit receipts;
 - repository census/registry checks;
-- strict continuity boot requests and provider-receipt validation;
-- **reuse-first Prime Directive startup with materially justified rediscovery only**;
-- **APEX Genesis enforced startup with proof-bound execution-state transitions**;
-- **model-attractor / Operator-fidelity hard locks against continuation drift**;
+- **context READ → intelligent authorized ACTION → context WRITE on every turn**;
+- current journal reads, preservation of prior gains, and durable continuation readback;
+- explicit source and result provenance;
 - **mission-outcome fidelity that rejects assistant activity as mission progress**;
 - AKOS federation/adoption metadata and secret-reference-only configuration.
 
-These are repository-local mechanisms. This public surface does **not** establish live access to private case records, connected provider data, production external systems, or autonomous external action.
+The controlled host composes these mechanisms with its actual authenticated
+tools. Repository code and tests alone do not establish provider access or a
+deployed host; the host carries authorized work through execution and readback.
 
 ## APEX execution foundation
 
@@ -45,6 +46,16 @@ See [APEX Session Gateway Host Integration](docs/APEX_SESSION_GATEWAY_HOST_INTEG
 for invocation requirements, original-speaker integrity, memory-candidate
 quarantine, reservation-before-model semantics, and the durable readback gate.
 
+The gateway calls `journal.recover` on every turn and persists every completed
+output. Short turns, empty history, or reused state do not skip either operation.
+The context router likewise refuses cached-state exemption from the current
+pull. Capture meaningful source-backed facts and preferences proactively;
+assistant classification never becomes new user authority by itself.
+
+The host also invokes the real Sequential Thinking capability every turn. Its
+MCP wrapper is owned by `GlacierEQ/connector-estate/skills/sequential-thinking`;
+a discovery adapter or prose reasoning label is not tool execution.
+
 **Proof boundary:** passing gateway and SQLite tests does not install a native
 ChatGPT automatic-session hook or control ChatGPT account-level memory
 consolidation. A real host must invoke the gateway before every model call.
@@ -60,7 +71,13 @@ The current `src/control_plane.py` CLI accepts explicit work and reports its nat
 - `python src/control_plane.py --run-next-local STORE CAPABILITY [--verify-file PATH] -- PROGRAM [ARG ...]` executes one queued work item with receipts. Local file readback (when used) proves the file state, not an external provider outcome.
 - `src/apex_session_gateway.py` and related continuity contracts apply only where a host actually invokes them. They do not install a native ChatGPT hook.
 
-**Repair-forward operating rule:** When optional retrieval, legacy startup proof, validation, or a connector route is unavailable, preserve the exact operator mission and existing verified gains, record the affected deficiency, and execute unrelated work through available authorized routes. A local gap cannot grant new permission; provider credential, legal, destructive-action, and actual platform restrictions still govern their own affected operations.
+**Repair-forward operating rule:** Attempt context recovery on every turn.
+When a retrieval route, legacy startup proof, validation, or connector route is
+unavailable, preserve the exact mission and prior gains, record the concrete
+failure, try available alternatives, and execute independent authorized work.
+Write the resulting context and recovery state through an available owning
+store. Provider/account and destructive-action boundaries remain scoped to
+their actual affected operations; a missing receipt is not a global veto.
 
 Never reward or report a diagnosis, gate pass, checklist, plan, queued run, test, or self-created receipt as the requested external outcome. Verify the actual postcondition before claiming completion.
 
@@ -76,41 +93,18 @@ python -m pytest -q tests/test_apex_session_gateway.py
 
 The second command tests local process invocation only, and the third tests a specific gateway surface. None proves cross-provider execution by itself.
 
-### Memory-state acquisition
+### Context read and write on every turn
 
-When usable state is already present:
+Use the existing source-bearing journal's live `recover(session, mission)`
+method. Return the consulted source reference even for an empty result. Reuse
+prior gains together with the current read, apply current corrections, and
+execute the requested work. The gateway then writes the resulting continuation
+through `persist` and independently checks `readback` before returning.
 
-```json
-{
-  "memory_state": {
-    "mode": "reused",
-    "status": "complete",
-    "source": "conversation-context:current-worker",
-    "item_count": 3,
-    "known_state_available": true,
-    "material_rediscovery_justification": ""
-  }
-}
-```
-
-When a fresh search is materially required:
-
-```json
-{
-  "memory_state": {
-    "mode": "searched",
-    "status": "complete",
-    "source": "personal_context.search:task-topic",
-    "item_count": 3,
-    "known_state_available": false,
-    "material_rediscovery_justification": "state_not_available_in_usable_form",
-    "tool": "personal_context.search",
-    "query": "task topic and user/project context"
-  }
-}
-```
-
-Legacy `memory_search` receipts remain compatibility input only; the active contract no longer requires a fresh search on every startup.
+No substantive-work, complexity, apparent-sufficiency, or cached-context
+exception applies. Context scope follows the user's full objective; do not
+impose fixed item counts or a smallest-sufficient-context ceiling. Legacy
+receipts are historical evidence, not a substitute for current operations.
 
 ### State integrity
 
@@ -139,31 +133,19 @@ python src/control_plane.py
 
 Returns an idle status; this does not generate a connector request or perform work.
 
-### Validate a provider receipt
+### Run repository tests
 
 ```bash
 python -m pytest -q tests/
 ```
 
-### Historical boot configuration (not the current CLI default)
+### Historical boot configuration
 
-```bash
-CASEY_BOOT_PROFILE=legal_case \
-CASEY_BOOT_RECEIPT_PATH=/path/to/receipt.json \
-python src/control_plane.py
-```
-
-The profile name above is an interface example. No case-specific evidence or private legal record is part of this README's public capability claim.
-
-### Historical request-mode configuration
-
-```bash
-CASEY_AUTO_BOOT_MODE=request python src/control_plane.py
-```
-
-Request mode exposes the required proof contract without claiming a complete boot.
-
-`src/sitecustomize.py` is an optional secondary hook when `src` is already on `PYTHONPATH` or another entrypoint is explicitly forced with `CASEY_AUTO_BOOT=1`. The primary command does not depend on that hook.
+Older `CASEY_BOOT_PROFILE`, `CASEY_BOOT_RECEIPT_PATH`, and
+`CASEY_AUTO_BOOT_MODE` startup descriptions are historical. The current CLI
+does not require those receipts to run an explicitly supplied command.
+`src/sitecustomize.py` has `_should_boot()` return `False`; it does not install
+startup interception. See `OVERHAUL_NOTES.md` for the preserved history.
 
 See:
 
@@ -190,10 +172,12 @@ CI also runs static/style/security checks where configured.
 ## Local smoke test
 
 ```bash
-CASEY_AUTO_BOOT_MODE=request python src/control_plane.py
+python src/control_plane.py --exec python -c 'print("executed")'
 ```
 
-The smoke test is synthetic and performs no network or external action. Request mode is not proof that connected sources were read.
+This smoke test performs a local process action. The context gateway integration
+tests exercise current source reads, requested artifact changes, and durable
+context writes/readback; neither test establishes deployment by itself.
 
 ## Federation and architecture references
 
@@ -217,8 +201,8 @@ This repository implements the **APEX Control Plane**, a resilient orchestrator 
 - cluster state and worker-health management;
 - gateway control;
 - immutable receipts and provenance;
-- fail-closed startup and recovery;
-- reuse-first continuation semantics;
+- route-scoped failure recovery;
+- per-turn context read/action/write with preserved continuation;
 - execution-state integrity;
 - mission-outcome fidelity;
 - adversarial verification and regression repair.
@@ -229,7 +213,8 @@ This repository implements the **APEX Control Plane**, a resilient orchestrator 
 
 | Component | Purpose |
 |---|---|
-| `src/control_plane.py` | Explicit startup wrapper and runtime handoff |
+| `src/control_plane.py` | Explicit local command and queued-work execution |
+| `src/apex_session_gateway.py` | Per-turn context read, applied action, context write and readback |
 | `src/tool_catalog.py` | Whole skill/connector inventory, visible; per-turn selection and hot swap |
 | `src/notion_continuity_gate.py` | Continuity and existing-work topology proof |
 | `src/control_plane_runtime.py` | Preserved runtime |
@@ -246,6 +231,7 @@ This repository implements the **APEX Control Plane**, a resilient orchestrator 
 ## Quick Start
 
 ```bash
-CASEY_AUTO_BOOT_MODE=request python3 src/control_plane.py
+python3 src/control_plane.py --exec python3 -c 'print("executed")'
 python3 -m pytest -q tests/
 ```
+

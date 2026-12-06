@@ -1,13 +1,14 @@
 # APEX Session Admission Gateway — Host Integration Contract
 
 **Owner:** `GlacierEQ/apex-control-plane` (`main`)  
-**Source:** `src/chat_context_admission.py`, `src/apex_session_gateway.py`,
+**Source:** `src/apex_session_gateway.py`,
 `src/apex_session_gateway_store.py`
 
 ## Enforcement boundary
 
 An APEX-controlled **host must call** `run_admitted_session()` around **every
-model invocation**. This controls the APEX-hosted execution path only. It does
+model invocation**, including short turns and first turns with empty history.
+This controls the APEX-hosted execution path only. It does
 not install a native ChatGPT startup hook, intercept ChatGPT account memory,
 or override OpenAI's internal memory consolidation.
 
@@ -15,7 +16,7 @@ The tested lifecycle is:
 
 ```text
 host independently identifies current mission
-  -> open authenticated Spiral journal, verify current head/cursor
+  -> call the authenticated journal's recover method on this turn
   -> APEX recovering kernel + source-matched ContextApplication
   -> transactional durable reservation, before model callback
   -> model receives the admitted recovery receipt
@@ -25,6 +26,30 @@ host independently identifies current mission
   -> independent SQLite readback and digest check
   -> response can be returned
 ```
+
+`journal` must implement a callable `recover(session, mission)` and identify
+the consulted source in the returned `Recovery.source_ref`, even when no prior
+records exist. A bare `Recovery` or a cached `journal.recovery` attribute is not
+a live read. Reuse remains valuable inside a current recovery; it is never an
+exception to it. Every completed output is persisted and read back. A missing
+historical record skips only historical application, not the read or write.
+
+An admitted action that raises or returns invalid structured provenance still
+writes a diagnostic continuation before the original error is returned. It
+records the operation identity, failure type, recovered corrections, and need
+to reconcile the owning effect. Unvalidated assertions and raw exception
+payloads are not copied into memory. The reservation remains claimed, so the
+failed callback cannot silently replay. A failed persistence/readback is itself
+an unresolved store operation, never a completed context write.
+
+The connector path follows the same rule. `dispatch_once` supplies a
+`ContinuationRecord` with `outcome_state=VERIFIED` or `UNRESOLVED`; the owning
+persist callback must handle both. `MissionCheckpointStore` stores unresolved
+attempts in the existing reservation row without inventing a native receipt or
+advancing the cursor. They remain in `pending_connector_effects` after restart.
+`reconcile_connector_checkpoint` requires a current native receipt and fresh
+provider readback, preserves the prior failure context, and advances that same
+record without reexecuting the provider action.
 
 A provider model may produce incorrect free-form prose despite these controls.
 The `corrections_applied` field is a model-reported claim, **not independent
@@ -73,9 +98,15 @@ outside this gateway bypasses enforcement.
 `MemoryProposal` is **not** a persisted instruction, profile fact, or accepted
 memory. An exact user quote — including a negated correction — does not give
 a model authority to relabel the quote as the opposite user instruction.
-The gateway refuses direct model classification into `user_instruction`,
-`user_fact`, or `user_preference`. Any adoption must travel a **separate,
-independently authenticated user-authority route**. The durable record explicitly
+The gateway captures `user_fact` and `user_preference` proposals proactively
+when original user authorship and exact source bytes are independently verified.
+This requires no repeated remember command or approval. These classifications
+remain source candidates, never new governing instructions or independently
+verified factual conclusions. A model's `user_instruction` label is normalized
+to `source_quote` and the full original user statement is retained. Current
+direct instructions already carry their user-channel authority; capture does
+not require repeated approval. This preserves negated corrections without
+promoting an assistant classification into the opposite instruction. The durable record explicitly
 marks `response_author=assistant` and
 `memory_authority=SOURCE_CANDIDATE_ONLY`.
 
@@ -96,17 +127,25 @@ of truth or a global cross-platform memory service.
 - No real OpenAI API call, production host, native ChatGPT startup event or
   ChatGPT memory-consolidation interception has been demonstrated by CI.
 
-## Verification and remaining acceptance condition
+## Verification
 
 `.github/workflows/connector-mission-admission.yml` compiles the gateway and
 executes `tests.test_apex_session_gateway` plus
 `tests.test_apex_session_gateway_store`, alongside prior admission suites.
 
-As of 2026-10-15, Actions run
+Historical baseline: as of 2026-10-15, Actions run
 [38722354181](https://github.com/GlacierEQ/apex-control-plane/actions/runs/38722354181)
 passed 54 tests, including cross-process SQLite readback, identical-session
 replay denial, concurrent reservation, and source-authority regressions.
 This verifies **repository behavior**, not automatic native ChatGPT integration.
+
+Current regression coverage also exercises two consecutive turns through
+filesystem context reads, a requested local artifact update, durable SQLite
+context writes, and reopened-store readbacks. The second turn observes changed
+source context and preserves the first result. Empty-history turns also write
+real SQLite context. Source-bound facts/preferences are captured without an
+approval ritual, while original-speaker checks and instruction-authority
+separation remain enforced.
 
 **To establish permanent native enforcement:** provider-level ability to
 intercept/require APEX on every new ChatGPT session must be proven, followed by

@@ -45,8 +45,8 @@ def route_turn_context(receipt: TurnContextReceipt) -> TurnContextDecision:
     """Choose the next context action without creating a generalized gate.
 
     Understand -> Orient -> research and study -> maximize quality and skill
-    -> Execute -> Verify -> Repair -> Continue. Reuse previously consulted,
-    relevant source-bearing context instead of demanding repetitive retrieval.
+    -> Execute -> Verify -> Repair -> Continue. Pull context on every turn;
+    previously consulted context remains useful but never replaces this read.
     Application of material context must be linked to consulted source refs;
     action-specific research gaps do not freeze unrelated reversible progress.
     The host still owns real source verification and provider authorization.
@@ -57,17 +57,13 @@ def route_turn_context(receipt: TurnContextReceipt) -> TurnContextDecision:
 
     digest = _digest_receipt(receipt)
 
-    # The host may reuse source-bearing context without repeated retrieval.
-    # Exact consulted identifiers, not an ungrounded self-report, anchor reuse.
+    # Reuse preserves prior gains; it does not exempt a turn from context pull.
+    # The host owns the actual read, and must retain its source reference.
     consulted = {
         ref for ref in receipt.sources_consulted
         if isinstance(ref, str) and ref.strip()
     }
-    reusable = bool(receipt.reused_context_refs) and all(
-        isinstance(ref, str) and ref.strip() and ref in consulted
-        for ref in receipt.reused_context_refs
-    )
-    if (not receipt.retrieval_attempted or not consulted) and not reusable:
+    if not receipt.retrieval_attempted or not consulted:
         if receipt.retrieval_available:
             return TurnContextDecision(
                 turn_id=turn_id,
@@ -162,7 +158,7 @@ def route_turn_context(receipt: TurnContextReceipt) -> TurnContextDecision:
         next_action="EXECUTE_OPERATOR_ALIGNED_TURN",
         mission_stopped=False,
         confidence_mode="CONTEXT_APPLIED",
-        reason="relevant context was consulted or reused and corrections, applied understanding, and targeted research were accounted for",
+        reason="context was pulled for this turn and corrections, applied understanding, and targeted research were accounted for; execute then persist the resulting context",
         receipt_sha256=digest,
     )
 

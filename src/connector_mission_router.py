@@ -39,7 +39,8 @@ class ContinuationRecord:
     """Source-bound state passed to the host's durable continuation store.
 
     A record object does not persist itself; the host must save and read it
-    back from its own authoritative durable store.
+    back from its own authoritative durable store. UNRESOLVED records retain
+    attempt context without claiming a verified provider effect.
     """
     mission_id: str
     source_ref: str
@@ -49,6 +50,8 @@ class ContinuationRecord:
     action: str
     operation_key: str
     native_result: object
+    outcome_state: str = "VERIFIED"
+    failure_type: str = ""
 
 
 def admit(mission: MissionAdmission, capability: ConnectorCapability) -> None:
@@ -86,6 +89,8 @@ def dispatch_once(
 
     Both persistence functions MUST be backed by the owning durable system.
     Provider readback alone never certifies the next chat/worker can resume.
+    The persistence callback handles VERIFIED and UNRESOLVED records; failed
+    effects and failed readbacks write context before their error is returned.
     Reserve MUST be a durable atomic insert-if-absent. A failure at *any*
     subsequent stage retains the reservation and requires reconciliation.
     The returned native result is never by itself proof of human outcome.
@@ -103,27 +108,39 @@ def dispatch_once(
     key = f"{mission.expected_mission_id}:{capability.provider}:{capability.action}:{operation_id}"
     if reserve(key) is not True:
         raise AdmissionDenied("operation already reserved; reconcile provider state before retry")
-    result = execute()
-    if readback(result) is not True:
-        raise AdmissionDenied("provider effect not independently verified; reservation retained")
-    record = ContinuationRecord(
-        mission_id=mission.expected_mission_id,
-        source_ref=mission.source_ref,
-        cursor=mission.cursor,
-        correction_ids=mission.correction_ids,
-        provider=capability.provider,
-        action=capability.action,
-        operation_key=key,
-        native_result=result,
-    )
+    def write_context(result: object, *, outcome_state: str = "VERIFIED", failure_type: str = "") -> None:
+        record = ContinuationRecord(
+            mission_id=mission.expected_mission_id,
+            source_ref=mission.source_ref,
+            cursor=mission.cursor,
+            correction_ids=mission.correction_ids,
+            provider=capability.provider,
+            action=capability.action,
+            operation_key=key,
+            native_result=result,
+            outcome_state=outcome_state,
+            failure_type=failure_type,
+        )
+        try:
+            checkpoint = persist_continuation(record)
+            if checkpoint is None or verify_continuation(checkpoint) is not True:
+                raise AdmissionDenied("continuation not independently verified; reservation retained")
+        except AdmissionDenied:
+            raise
+        except Exception as exc:
+            raise AdmissionDenied("continuation persistence/readback failed; reservation retained") from exc
+
+    result = None
     try:
-        checkpoint = persist_continuation(record)
-        if checkpoint is None or verify_continuation(checkpoint) is not True:
-            raise AdmissionDenied("continuation not independently verified; reservation retained")
-    except AdmissionDenied:
-        raise
+        result = execute()
+        if readback(result) is not True:
+            raise AdmissionDenied("provider effect not independently verified; reservation retained")
     except Exception as exc:
-        raise AdmissionDenied("continuation persistence/readback failed; reservation retained") from exc
+        # Record the attempt even when its external effect is uncertain. The
+        # store keeps the operation reserved and must not promote this to success.
+        write_context(result, outcome_state="UNRESOLVED", failure_type=type(exc).__name__)
+        raise
+    write_context(result)
     return result
 
 

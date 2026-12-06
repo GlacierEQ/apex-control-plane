@@ -4,6 +4,7 @@ Unlike in-memory mocks these prove restart, durable cursor, no-replay and tamper
 The SQLite proof applies to workers sharing a filesystem, NOT native ChatGPT cold boot.
 """
 import json
+import hashlib
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -61,8 +62,8 @@ class ConnectorContinuationSQLiteTests(unittest.TestCase):
             self.provider_effect,
             lambda r: self.provider_readback(r["native_id"]),
             persist_continuation=lambda record: ledger.persist_connector_continuation(
-                record, receipt_ref=record.native_result["native_id"],
-                next_cursor="cursor-8"),
+                record, receipt_ref=(record.native_result or {}).get("native_id"),
+                next_cursor="cursor-8" if record.outcome_state == "VERIFIED" else record.cursor),
             verify_continuation=ledger.verify_connector_continuation,
         )
 
@@ -109,6 +110,110 @@ class ConnectorContinuationSQLiteTests(unittest.TestCase):
                 verify_continuation=lambda _: True,
             )
         self.assertEqual(attempts, [])
+
+    def _run_failure(self, *, fail_readback=False):
+        def act():
+            result = self.provider_effect()
+            if not fail_readback:
+                raise RuntimeError("provider payload must not be persisted")
+            return result
+        return dispatch_once(
+            self.mission, self.capability, "op-1", self.store.reserve_connector_effect,
+            act, lambda result: False,
+            persist_continuation=lambda record: self.store.persist_connector_continuation(
+                record, receipt_ref=(record.native_result or {}).get("native_id")
+            ),
+            verify_continuation=self.store.verify_connector_continuation,
+        )
+
+    def test_failed_effect_writes_context_and_stays_pending_across_restart(self):
+        with self.assertRaisesRegex(RuntimeError, "provider payload"):
+            self._run_failure()
+        reopened = MissionCheckpointStore(self.path, mission_id="case-A")
+        checkpoint = reopened.load_connector_checkpoint(self.key)
+        self.assertEqual(checkpoint["outcome_state"], "UNRESOLVED")
+        self.assertEqual(checkpoint["failure_type"], "RuntimeError")
+        self.assertEqual(checkpoint["cursor"], "cursor-7")
+        self.assertEqual(checkpoint["next_cursor"], "cursor-7")
+        self.assertEqual(reopened.pending_connector_effects(), [self.key])
+        self.assertNotIn("provider payload", json.dumps(checkpoint))
+        with self.assertRaisesRegex(AdmissionDenied, "already reserved"):
+            self._run_failure()
+        with sqlite3.connect(self.provider_path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM effects").fetchone()[0], 1)
+
+    def test_failed_readback_writes_unresolved_context_without_false_promotion(self):
+        with self.assertRaisesRegex(AdmissionDenied, "not independently verified"):
+            self._run_failure(fail_readback=True)
+        checkpoint = self.store.load_connector_checkpoint(self.key)
+        self.assertEqual(checkpoint["outcome_state"], "UNRESOLVED")
+        self.assertEqual(checkpoint["receipt_ref"], "provider-10")
+        self.assertNotIn("private_data", json.dumps(checkpoint))
+        self.assertEqual(self.store.pending_connector_effects(), [self.key])
+        with self.assertRaisesRegex(ResumeError, "remains unresolved"):
+            self.store.recover_connector_checkpoint(self.key, lambda p, r: True)
+
+    def test_reconciliation_uses_fresh_provider_readback_without_reexecuting(self):
+        with self.assertRaises(RuntimeError):
+            self._run_failure()
+        with self.assertRaisesRegex(ResumeError, "unverified"):
+            self.store.reconcile_connector_checkpoint(
+                self.key, receipt_ref="provider-10", next_cursor="cursor-8",
+                provider_readback=lambda provider, ref: False,
+            )
+        self.assertEqual(self.store.pending_connector_effects(), [self.key])
+        checkpoint = self.store.reconcile_connector_checkpoint(
+            self.key, receipt_ref="provider-10", next_cursor="cursor-8",
+            provider_readback=lambda provider, ref: self.provider_readback(ref),
+        )
+        self.assertEqual(checkpoint["outcome_state"], "VERIFIED")
+        self.assertEqual(checkpoint["prior_unresolved_context"]["failure_type"], "RuntimeError")
+        self.assertEqual(checkpoint["next_cursor"], "cursor-8")
+        self.assertEqual(self.store.pending_connector_effects(), [])
+        self.assertFalse(self.store.reserve_connector_effect(self.key))
+        with sqlite3.connect(self.provider_path) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM effects").fetchone()[0], 1)
+
+    def test_existing_v1_verified_checkpoint_remains_readable(self):
+        self._run()
+        old = self.store.load_connector_checkpoint(self.key)
+        old["schema"] = "glaciereq.apex.connector-continuation.v1"
+        old.pop("outcome_state")
+        old.pop("failure_type")
+        encoded = json.dumps(old, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        digest = hashlib.sha256(encoded.encode()).hexdigest()
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE connector_effect_reservations SET checkpoint_json=?,checkpoint_sha256=? WHERE operation_key=?",
+                (encoded, digest, self.key),
+            )
+        actual = self.store.recover_connector_checkpoint(
+            self.key, lambda provider, ref: self.provider_readback(ref)
+        )
+        self.assertEqual(actual, old)
+
+    def test_unresolved_state_cannot_be_relabelled_verified_by_storage_state(self):
+        with self.assertRaises(RuntimeError):
+            self._run_failure()
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE connector_effect_reservations SET state='CHECKPOINTED' WHERE operation_key=?",
+                (self.key,),
+            )
+        with self.assertRaisesRegex(ResumeError, "outcome/state mismatch"):
+            self.store.load_connector_checkpoint(self.key)
+
+    def test_removed_failure_payload_is_corruption_not_absent_context(self):
+        with self.assertRaises(RuntimeError):
+            self._run_failure()
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE connector_effect_reservations SET checkpoint_json=NULL WHERE operation_key=?",
+                (self.key,),
+            )
+        with self.assertRaisesRegex(ResumeError, "integrity mismatch"):
+            self.store.load_connector_checkpoint(self.key)
+        self.assertEqual(self.store.pending_connector_effects(), [self.key])
 
     def test_wrong_mission_cannot_reserve_another_mission_key(self):
         before = self.store.pending_connector_effects()
