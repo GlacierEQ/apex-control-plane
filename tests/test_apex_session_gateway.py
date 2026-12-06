@@ -420,6 +420,21 @@ class SessionGatewayTests(unittest.TestCase):
             self.invoke(resolve_source=fake_resolve)
         self.assertEqual(len(self.reservations), 1)
 
+    def test_readback_rejects_equal_continuation_envelope_subclass(self):
+        class EqualEnvelope(ContinuationEnvelope):
+            def __eq__(self, other):
+                return True
+            __hash__ = object.__hash__
+
+        def forged_readback(key):
+            envelope = self.saved[key]
+            return EqualEnvelope(**vars(envelope))
+
+        with self.assertRaisesRegex(GatewayDenied, "exact typed envelope"):
+            self.invoke(readback=forged_readback)
+        self.assertEqual(len(self.reservations), 1)
+        self.assertEqual(len(self.saved), 1)
+
     def test_false_readback_does_not_count_as_checkpoint(self):
         def unverified(key):
             envelope = self.saved[key]
