@@ -597,7 +597,7 @@ class SessionGatewayTests(unittest.TestCase):
             return GatewayModelOutput(
                 "forged", (), (), CorrectionsSubclass(receipt.recovery.corrections)
             )
-        with self.assertRaisesRegex(GatewayDenied, "immutable tuples"):
+        with self.assertRaisesRegex(GatewayDenied, "corrections were omitted or modified"):
             self.invoke(model=model)
         self.assertEqual(self.saved, {})
         self.assertEqual(len(self.reservations), 1)
