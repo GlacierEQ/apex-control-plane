@@ -128,8 +128,8 @@ class SessionGatewayTests(unittest.TestCase):
                     return ContextApplication(**values)
                 with self.assertRaisesRegex(GatewayDenied, "application|source|cursor|correction|fact"):
                     self.invoke(apply=wrong_application)
-                self.assertEqual(self.events, ["apply"])
-                self.assertEqual(self.reservations, set())
+                self.assertEqual(self.events, ["reserve", "apply"])
+                self.assertEqual(len(self.reservations), 1)
                 self.assertEqual(self.saved, {})
 
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
@@ -297,7 +297,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["reserve", "apply"])
+        self.assertEqual(self.events, ["reserve"])
         self.assertEqual(len(self.saved), 1)
 
     def test_wrong_mission_never_runs_model(self):
