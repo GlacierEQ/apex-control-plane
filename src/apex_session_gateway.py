@@ -242,36 +242,35 @@ _AUTOMATIC_SOURCE_CANDIDATE_KINDS = frozenset({
 
 
 def _required_text(value: Any, label: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise GatewayDenied(f"{label} must be nonempty text")
+    if type(value) is not str or not value.strip():
+        raise GatewayDenied(f"{label} must be exact nonempty text")
     return value
 
 
 def _verify_assertion(
     assertion: SourceAssertion, resolve_source: Callable[[str], OriginRecord]
 ) -> None:
-    if not isinstance(assertion, SourceAssertion):
-        raise GatewayDenied("attribution must have an original-source assertion")
+    if type(assertion) is not SourceAssertion:
+        raise GatewayDenied("attribution must be an exact SourceAssertion")
     ref = _required_text(assertion.source_ref, "original source ref")
-    if assertion.speaker not in ("user", "assistant", "other"):
-        raise GatewayDenied("source speaker must be explicitly user, assistant or other")
-    if not isinstance(assertion.verbatim, str) or not assertion.verbatim.strip():
-        raise GatewayDenied("verbatim source statement required")
-    if (not isinstance(assertion.start_byte, int)
-            or isinstance(assertion.start_byte, bool)
-            or not isinstance(assertion.end_byte, int)
-            or isinstance(assertion.end_byte, bool)
+    if type(assertion.speaker) is not str or assertion.speaker not in ("user", "assistant", "other"):
+        raise GatewayDenied("source speaker must be an exact supported string")
+    if type(assertion.verbatim) is not str or not assertion.verbatim.strip():
+        raise GatewayDenied("verbatim source statement must be exact nonempty text")
+    if (type(assertion.start_byte) is not int
+            or type(assertion.end_byte) is not int
             or assertion.start_byte < 0
             or assertion.end_byte <= assertion.start_byte):
-        raise GatewayDenied("invalid source byte span")
-    if not isinstance(assertion.source_sha256, str):
-        raise GatewayDenied("original digest missing")
+        raise GatewayDenied("source byte span must use exact nonnegative integers")
+    if type(assertion.source_sha256) is not str:
+        raise GatewayDenied("original digest must be exact text")
     try:
         source = resolve_source(ref)
     except Exception as exc:
         raise GatewayDenied("original source readback failed") from exc
-    if not isinstance(source, OriginRecord) or not isinstance(source.original_bytes, bytes):
-        raise GatewayDenied("source readback requires original bytes and speaker")
+    if (type(source) is not OriginRecord or type(source.speaker) is not str
+            or type(source.original_bytes) is not bytes):
+        raise GatewayDenied("source readback requires exact original bytes and speaker")
     if source.speaker != assertion.speaker:
         raise GatewayDenied("source speaker does not match original record")
     actual = "sha256:" + sha256(source.original_bytes).hexdigest()
@@ -289,11 +288,11 @@ def _validate_output(
     expected_corrections: tuple[str, ...],
     resolve_source: Callable[[str], OriginRecord],
 ) -> None:
-    if not isinstance(output, GatewayModelOutput):
-        raise GatewayDenied("model must produce a structured gateway output")
+    if type(output) is not GatewayModelOutput:
+        raise GatewayDenied("model must produce an exact structured gateway output")
     _required_text(output.text, "response text")
-    if not isinstance(output.attributions, tuple) or not isinstance(output.memory_proposals, tuple):
-        raise GatewayDenied("attributions and proposals must be immutable tuples")
+    if type(output.attributions) is not tuple or type(output.memory_proposals) is not tuple:
+        raise GatewayDenied("attributions and proposals must be exact immutable tuples")
     if (type(output.corrections_applied) is not tuple
             or any(type(item) is not str for item in output.corrections_applied)
             or output.corrections_applied != expected_corrections):
@@ -303,8 +302,8 @@ def _validate_output(
         _verify_assertion(assertion, resolve_source)
         checked.add(assertion)
     for proposal in output.memory_proposals:
-        if not isinstance(proposal, MemoryProposal):
-            raise GatewayDenied("memory promotion must carry a typed source proposal")
+        if type(proposal) is not MemoryProposal:
+            raise GatewayDenied("memory promotion must carry an exact MemoryProposal")
         _required_text(proposal.kind, "memory kind")
         if proposal.source not in checked:
             _verify_assertion(proposal.source, resolve_source)
