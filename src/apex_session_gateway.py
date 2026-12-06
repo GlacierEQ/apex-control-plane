@@ -480,8 +480,8 @@ def run_admitted_session(
             raise
         except Exception as exc:
             raise GatewayDenied("continuation persistence or readback failed") from exc
-        if not isinstance(persisted, ContinuationEnvelope):
-            raise GatewayDenied("continuation readback missing typed envelope")
+        if type(persisted) is not ContinuationEnvelope:
+            raise GatewayDenied("continuation readback requires an exact typed envelope")
         if (persisted != envelope or persisted.digest != _envelope_digest(persisted)):
             raise GatewayDenied("continuation readback differs from admitted output")
         return output
