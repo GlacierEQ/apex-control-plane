@@ -234,7 +234,8 @@ def run_owned_cloud_mission(
         resolve_source=lambda _: (_ for _ in ()).throw(
             GatewayDenied("original source assertion not available for cloud derivatives")),
         reserve=checkpoint.reserve, persist=checkpoint.persist,
-        readback=checkpoint.readback, required_fact_keys=tuple(required_fact_keys),
+        readback=checkpoint.readback, context_store=checkpoint,
+        required_fact_keys=tuple(required_fact_keys),
         runner=runner,
     )
     key = ":".join((mission_id, "model", session_id, invocation_id))

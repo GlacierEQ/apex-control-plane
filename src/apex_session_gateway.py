@@ -312,6 +312,8 @@ def run_admitted_session(
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    context_store: Any = None,
+    reconcile_context_application: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None,
 ) -> GatewayModelOutput:
     """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
 
@@ -375,8 +377,35 @@ def run_admitted_session(
             raise GatewayDenied("continuation readback differs from admitted output")
         return output
 
+    def apply_context_once(recovery: Recovery) -> ContextApplication:
+        method = getattr(context_store, "apply_context_once", None)
+        if not callable(method):
+            raise GatewayDenied(
+                "material context requires a durable context-application store and receipt readback"
+            )
+        snapshot = {
+            "mission_id": recovery.mission_id, "source_ref": recovery.source_ref,
+            "cursor": recovery.cursor, "corrections": list(recovery.corrections),
+            "facts": list(recovery.facts),
+            "material_context_found": recovery.material_context_found,
+        }
+        snapshot_digest = sha256(json.dumps(
+            snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")).hexdigest()[:24]
+        context_key = ":".join((mission, "context", session, turn + "--" + snapshot_digest))
+        try:
+            return method(context_key, recovery, apply_context, reconcile_context_application)
+        except (GatewayDenied, ValueError):
+            # Preserve owner-policy and evidence-validation failures for callers;
+            # the store has already retained RESERVED/UNCERTAIN and will not replay.
+            raise
+        except Exception as exc:
+            raise GatewayDenied(
+                "context application did not reach a verified durable APPLIED receipt; reconcile before retry"
+            ) from exc
+
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=apply_context_once if context_store is not None else apply_context,
     )

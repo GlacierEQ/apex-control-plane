@@ -10,8 +10,10 @@ distributed/remote workers require a shared transactional provider backend.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -20,7 +22,7 @@ import stat
 from typing import Any
 
 from .apex_session_gateway import (
-    ContinuationEnvelope, GatewayDenied, MemoryProposal, SourceAssertion,
+    ContextApplication, ContinuationEnvelope, GatewayDenied, MemoryProposal, Recovery, SourceAssertion,
     _envelope_digest, _snapshot,
 )
 
@@ -63,6 +65,23 @@ class GatewayCheckpointStore:
                     reserved_at TEXT NOT NULL DEFAULT (datetime('now'))
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS apex_context_applications (
+                    context_key TEXT PRIMARY KEY,
+                    mission_id TEXT NOT NULL,
+                    snapshot_digest TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('RESERVED','APPLIED','UNCERTAIN')),
+                    application_json TEXT,
+                    application_digest TEXT,
+                    reserved_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+            """)
+            context_columns = {row['name'] for row in db.execute(
+                "PRAGMA table_info(apex_context_applications)"
+            ).fetchall()}
+            if 'application_digest' not in context_columns:
+                db.execute("ALTER TABLE apex_context_applications ADD COLUMN application_digest TEXT")
 
     def _check_private_path(self, *, create: bool = False) -> None:
         parent = self.path.parent
@@ -130,6 +149,190 @@ class GatewayCheckpointStore:
                 (operation_key, self.mission_id),
             )
             return result.rowcount == 1
+
+    @staticmethod
+    def _context_snapshot(recovery: Recovery) -> dict[str, Any]:
+        if type(recovery) is not Recovery:
+            raise GatewayStoreDenied("exact recovered context required for application reservation")
+        if (type(recovery.mission_id) is not str or type(recovery.source_ref) is not str
+                or type(recovery.cursor) is not str or type(recovery.material_context_found) is not bool
+                or type(recovery.corrections) is not tuple or type(recovery.facts) is not tuple
+                or any(type(x) is not str for x in (*recovery.corrections, *recovery.facts))):
+            raise GatewayStoreDenied("context reservation requires immutable built-in source fields")
+        if recovery.mission_id == "" or recovery.source_ref == "":
+            raise GatewayStoreDenied("context reservation requires mission and source identity")
+        return {
+            "mission_id": recovery.mission_id, "source_ref": recovery.source_ref,
+            "cursor": recovery.cursor, "corrections": list(recovery.corrections),
+            "facts": list(recovery.facts), "material_context_found": recovery.material_context_found,
+        }
+
+    def _validate_context_key(self, key: str) -> None:
+        if type(key) is not str:
+            raise GatewayStoreDenied("context application identity must be exact text")
+        parts = key.split(":")
+        if (len(parts) != 4 or any(not part.strip() for part in parts)
+                or parts[0] != self.mission_id or parts[1] != "context"):
+            raise GatewayStoreDenied("context application identity or mission mismatch")
+
+    @staticmethod
+    def _validate_context_application(recovery: Recovery, application: ContextApplication) -> None:
+        if type(application) is not ContextApplication:
+            raise GatewayStoreDenied("exact ContextApplication receipt required")
+        if (type(application.mission_id) is not str or type(application.source_ref) is not str
+                or type(application.cursor) is not str or type(application.application_ref) is not str
+                or type(application.corrections) is not tuple or type(application.facts) is not tuple
+                or any(type(x) is not str for x in (*application.corrections, *application.facts))
+                or not application.application_ref.strip()):
+            raise GatewayStoreDenied("context application receipt contains noncanonical fields")
+        if (application.mission_id, application.source_ref, application.cursor,
+                application.corrections, application.facts) != (
+                recovery.mission_id, recovery.source_ref, recovery.cursor,
+                recovery.corrections, recovery.facts):
+            raise GatewayStoreDenied("context application receipt does not match reserved source snapshot")
+
+    def reserve_context_application(self, context_key: str, recovery: Recovery) -> bool:
+        """Create an independent context reservation, never a model-action identity."""
+        self._validate_context_key(context_key)
+        payload = self._context_snapshot(recovery)
+        digest = "sha256:" + sha256(_canonical(payload).encode('utf-8')).hexdigest()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            result = db.execute(
+                "INSERT OR IGNORE INTO apex_context_applications "
+                "(context_key,mission_id,snapshot_digest,state) VALUES (?,?,?,'RESERVED')",
+                (context_key, self.mission_id, digest),
+            )
+            row = db.execute(
+                "SELECT mission_id,snapshot_digest FROM apex_context_applications WHERE context_key=?",
+                (context_key,),
+            ).fetchone()
+            if row is None or row['mission_id'] != self.mission_id or row['snapshot_digest'] != digest:
+                raise GatewayStoreDenied("context reservation conflicts with a different source snapshot")
+            return result.rowcount == 1
+
+    def read_context_application(self, context_key: str) -> dict[str, Any]:
+        """Independent SQLite readback of the context-application state and receipt."""
+        self._validate_context_key(context_key)
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT mission_id,snapshot_digest,state,application_json,application_digest "
+                "FROM apex_context_applications WHERE context_key=?", (context_key,),
+            ).fetchone()
+        if row is None or row['mission_id'] != self.mission_id:
+            raise GatewayStoreDenied("context application reservation not found for mission")
+        application = None
+        if row['application_json']:
+            try:
+                data = json.loads(row['application_json'])
+                application = ContextApplication(
+                    mission_id=data['mission_id'], source_ref=data['source_ref'],
+                    cursor=data['cursor'], corrections=tuple(data['corrections']),
+                    facts=tuple(data['facts']), application_ref=data['application_ref'],
+                )
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+                raise GatewayStoreDenied("context application receipt is corrupt") from exc
+        if row['state'] == 'APPLIED' and application is None:
+            raise GatewayStoreDenied("APPLIED context reservation lacks its durable receipt")
+        if row['state'] == 'APPLIED':
+            expected = "sha256:" + sha256(
+                row['application_json'].encode('utf-8')
+            ).hexdigest()
+            if row['application_digest'] != expected:
+                raise GatewayStoreDenied("context application receipt digest mismatch")
+        if row['state'] != 'APPLIED' and (application is not None or row['application_digest'] is not None):
+            raise GatewayStoreDenied("unapplied context reservation contains an application receipt")
+        return {"context_key": context_key, "mission_id": row['mission_id'],
+                "snapshot_digest": row['snapshot_digest'], "state": row['state'],
+                "application": application}
+
+    def complete_context_application(self, context_key: str, recovery: Recovery,
+                                     application: ContextApplication) -> str:
+        """Commit an application receipt after host application or fresh provider reconciliation."""
+        self._validate_context_key(context_key)
+        payload = self._context_snapshot(recovery)
+        self._validate_context_application(recovery, application)
+        digest = "sha256:" + sha256(_canonical(payload).encode('utf-8')).hexdigest()
+        encoded = _canonical(asdict(application))
+        application_digest = "sha256:" + sha256(encoded.encode('utf-8')).hexdigest()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT mission_id,snapshot_digest,state,application_json,application_digest "
+                "FROM apex_context_applications WHERE context_key=?", (context_key,),
+            ).fetchone()
+            if row is None or row['mission_id'] != self.mission_id or row['snapshot_digest'] != digest:
+                raise GatewayStoreDenied("context receipt has no matching durable source reservation")
+            if row['state'] == 'APPLIED':
+                if row['application_json'] != encoded or row['application_digest'] != application_digest:
+                    raise GatewayStoreDenied("APPLIED context receipt cannot be replaced")
+                return context_key
+            if row['state'] not in {'RESERVED', 'UNCERTAIN'}:
+                raise GatewayStoreDenied("context application state cannot be completed")
+            changed = db.execute(
+                "UPDATE apex_context_applications SET state='APPLIED',application_json=?,application_digest=?,updated_at=datetime('now') "
+                "WHERE context_key=? AND mission_id=? AND snapshot_digest=? AND state IN ('RESERVED','UNCERTAIN')",
+                (encoded, application_digest, context_key, self.mission_id, digest),
+            )
+            if changed.rowcount != 1:
+                raise GatewayStoreDenied("context application state changed during receipt persistence")
+        return context_key
+
+    def mark_context_application_uncertain(self, context_key: str) -> None:
+        self._validate_context_key(context_key)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed = db.execute(
+                "UPDATE apex_context_applications SET state='UNCERTAIN',updated_at=datetime('now') "
+                "WHERE context_key=? AND mission_id=? AND state='RESERVED'",
+                (context_key, self.mission_id),
+            )
+            if changed.rowcount != 1:
+                raise GatewayStoreDenied("only a RESERVED context application can become UNCERTAIN")
+
+    def apply_context_once(self, context_key: str, recovery: Recovery,
+                           apply_context: Callable[[Recovery], ContextApplication],
+                           reconcile_context: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None) -> ContextApplication:
+        """Apply once; reuse APPLIED or require fresh host reconciliation after any prior reservation."""
+        if not callable(apply_context):
+            raise GatewayStoreDenied("context application callback required")
+        created = self.reserve_context_application(context_key, recovery)
+        if created:
+            try:
+                application = apply_context(recovery)
+                self._validate_context_application(recovery, application)
+            except Exception:
+                self.mark_context_application_uncertain(context_key)
+                raise
+            try:
+                self.complete_context_application(context_key, recovery, application)
+            except Exception:
+                # The host effect may already have happened. Preserve a
+                # reconcilable state rather than leaving a misleading RESERVED
+                # row that looks like no application was attempted.
+                try:
+                    self.mark_context_application_uncertain(context_key)
+                except GatewayStoreDenied:
+                    # The receipt may have committed before a later failure;
+                    # never downgrade an already-APPLIED record.
+                    pass
+                raise
+        else:
+            existing = self.read_context_application(context_key)
+            if existing['state'] == 'APPLIED':
+                self._validate_context_application(recovery, existing['application'])
+                return existing['application']
+            if not callable(reconcile_context):
+                raise GatewayStoreDenied("prior context application is RESERVED or UNCERTAIN; fresh provider reconciliation required")
+            application = reconcile_context(recovery, existing)
+            if application is None:
+                raise GatewayStoreDenied("context application remains uncertain after provider reconciliation")
+            self._validate_context_application(recovery, application)
+            self.complete_context_application(context_key, recovery, application)
+        verified = self.read_context_application(context_key)
+        if verified['state'] != 'APPLIED' or verified['application'] != application:
+            raise GatewayStoreDenied("context application receipt failed independent readback")
+        return verified['application']
 
     def persist(self, envelope: ContinuationEnvelope) -> str:
         """Write only a validated, already-reserved envelope; never auto-promote memory."""

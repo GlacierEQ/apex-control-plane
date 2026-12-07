@@ -60,7 +60,7 @@ def recover_authenticated_mission(*, bridge, store, spiral_root, mission_id, ses
 
 def run_authenticated_mission(*, bridge, store, spiral_root, mission_id, session_id,
                               invocation_id, apply_context, invoke_model, resolve_source,
-                              reserve, persist, readback, required_fact_keys=(), runner=subprocess.run):
+                              reserve, persist, readback, context_store, required_fact_keys=(), runner=subprocess.run):
     """Recover first, then require source-matched application and durable readback."""
     recovered = recover_authenticated_mission(
         bridge=bridge, store=store, spiral_root=spiral_root,
@@ -71,4 +71,4 @@ def run_authenticated_mission(*, bridge, store, spiral_root, mission_id, session
         expected_mission_id=mission_id, invocation_id=invocation_id,
         apply_context=apply_context, invoke_model=invoke_model,
         resolve_source=resolve_source, reserve=reserve, persist=persist,
-        readback=readback)
+        readback=readback, context_store=context_store)

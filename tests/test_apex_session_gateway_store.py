@@ -68,7 +68,7 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
             invoke_model=self.model,
             resolve_source=lambda ref: self._source(ref),
             reserve=self.store.reserve, persist=self.store.persist,
-            readback=self.store.readback,
+            readback=self.store.readback, context_store=self.store,
         )
 
     def _source(self, ref):
@@ -101,6 +101,40 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
         self.assertEqual(proof["author"], "assistant")
         self.assertEqual(proof["corrections"], ["preserve the complete mission scope"])
         self.assertTrue(proof["digest"].startswith("sha256:"))
+
+    def test_gateway_verifies_applied_context_before_model_callback(self):
+        events = []
+        recovery = ExistingJournal().recover("new-chat", "case-A")
+        payload = {
+            "mission_id": recovery.mission_id, "source_ref": recovery.source_ref,
+            "cursor": recovery.cursor, "corrections": list(recovery.corrections),
+            "facts": list(recovery.facts),
+            "material_context_found": recovery.material_context_found,
+        }
+        suffix = __import__("hashlib").sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()[:24]
+        context_key = f"case-A:context:new-chat:user-turn-1--{suffix}"
+
+        def apply(recovered):
+            events.append("context_apply")
+            return self.apply(recovered)
+
+        def model(receipt):
+            state = self.store.read_context_application(context_key)["state"]
+            events.append("model:" + state)
+            return self.model(receipt)
+
+        run_admitted_session(
+            journal=ExistingJournal(), chat_session_id="new-chat",
+            kernel=RecordingKernel(), expected_mission_id="case-A",
+            invocation_id="user-turn-1", apply_context=apply,
+            invoke_model=model, resolve_source=lambda ref: self._source(ref),
+            reserve=self.store.reserve, persist=self.store.persist,
+            readback=self.store.readback, context_store=self.store,
+        )
+        self.assertEqual(events, ["context_apply", "model:APPLIED"])
+        self.assertEqual(self.store.read_context_application(context_key)["state"], "APPLIED")
 
     def test_cross_process_replay_is_denied_before_another_model_call(self):
         self.invoke()
@@ -143,6 +177,117 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(GatewayStoreDenied, "symlink|regular"):
             GatewayCheckpointStore(alias, mission_id="case-A")
 
+
+    def test_context_application_receipt_is_durable_and_reused_without_reapplying(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-reuse"
+        calls = []
+        def apply(snapshot):
+            calls.append("apply")
+            return self.apply(snapshot)
+        first = self.store.apply_context_once(key, recovery, apply)
+        second = GatewayCheckpointStore(self.db, mission_id="case-A").apply_context_once(
+            key, recovery, apply
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(calls, ["apply"])
+        proof = self.store.read_context_application(key)
+        self.assertEqual(proof["state"], "APPLIED")
+        self.assertEqual(proof["application"], first)
+
+    def test_context_application_receipt_survives_independent_process_readback(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-cross-process"
+        self.store.apply_context_once(key, recovery, self.apply)
+        code = (
+            "import json,sys;"
+            "from src.apex_session_gateway_store import GatewayCheckpointStore;"
+            "r=GatewayCheckpointStore(sys.argv[1],mission_id='case-A').read_context_application(sys.argv[2]);"
+            "print(json.dumps({'state':r['state'],'application_ref':r['application'].application_ref}))"
+        )
+        run = subprocess.run(
+            [sys.executable, "-c", code, str(self.db), key],
+            cwd=str(Path(__file__).resolve().parents[1]),
+            capture_output=True, text=True, check=True,
+        )
+        proof = json.loads(run.stdout)
+        self.assertEqual(proof, {"state": "APPLIED", "application_ref": "host:applied:source"})
+
+    def test_tampered_context_application_receipt_fails_digest_readback(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-tamper"
+        self.store.apply_context_once(key, recovery, self.apply)
+        with sqlite3.connect(self.db) as conn:
+            row = conn.execute(
+                "SELECT application_json FROM apex_context_applications WHERE context_key=?",
+                (key,),
+            ).fetchone()
+            payload = json.loads(row[0])
+            payload["application_ref"] = "forged"
+            tampered = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+            conn.execute(
+                "UPDATE apex_context_applications SET application_json=? WHERE context_key=?",
+                (tampered, key),
+            )
+        with self.assertRaisesRegex(GatewayStoreDenied, "receipt digest mismatch"):
+            self.store.read_context_application(key)
+
+    def test_interrupted_context_application_requires_fresh_reconciliation(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-uncertain"
+        def fail(_):
+            raise RuntimeError("interrupted after external application may have begun")
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            self.store.apply_context_once(key, recovery, fail)
+        self.assertEqual(self.store.read_context_application(key)["state"], "UNCERTAIN")
+        with self.assertRaisesRegex(GatewayStoreDenied, "reconciliation required"):
+            self.store.apply_context_once(key, recovery, self.apply)
+        reconciled = self.store.apply_context_once(
+            key, recovery, self.apply,
+            lambda snapshot, record: self.apply(snapshot),
+        )
+        self.assertEqual(self.store.read_context_application(key)["state"], "APPLIED")
+        self.assertEqual(self.store.read_context_application(key)["application"], reconciled)
+
+    def test_receipt_commit_failure_after_host_apply_becomes_uncertain_and_reconciles(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-commit-interrupted"
+        applied = []
+
+        def apply_once(snapshot):
+            applied.append("apply")
+            return self.apply(snapshot)
+
+        complete = self.store.complete_context_application
+
+        def fail_receipt_commit(_key, _recovery, _application):
+            raise GatewayStoreDenied("simulated receipt persistence interruption")
+
+        self.store.complete_context_application = fail_receipt_commit
+        with self.assertRaisesRegex(GatewayStoreDenied, "receipt persistence interruption"):
+            self.store.apply_context_once(key, recovery, apply_once)
+        self.store.complete_context_application = complete
+
+        interrupted = self.store.read_context_application(key)
+        self.assertEqual(interrupted["state"], "UNCERTAIN")
+
+        def reconcile(snapshot, record):
+            self.assertEqual(record["state"], "UNCERTAIN")
+            return self.apply(snapshot)
+
+        result = self.store.apply_context_once(key, recovery, apply_once, reconcile)
+        self.assertEqual(applied, ["apply"])
+        self.assertEqual(self.store.read_context_application(key)["state"], "APPLIED")
+        self.assertEqual(self.store.read_context_application(key)["application"], result)
+
+    def test_context_reservation_rejects_changed_source_snapshot(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-source-change"
+        self.assertTrue(self.store.reserve_context_application(key, recovery))
+        changed = Recovery("case-A", "original:user:middle", "cursor-new",
+                           ("different correction",), (), True)
+        with self.assertRaisesRegex(GatewayStoreDenied, "different source snapshot"):
+            self.store.reserve_context_application(key, changed)
 
 if __name__ == "__main__":
     unittest.main()

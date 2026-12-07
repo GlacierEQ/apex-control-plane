@@ -214,6 +214,7 @@ class DurableResumeEffectTests(unittest.TestCase):
                 reserve=checkpoint.reserve,
                 persist=checkpoint.persist,
                 readback=checkpoint.readback,
+                context_store=checkpoint,
                 required_fact_keys=('owner',),
                 runner=runner,
             )
