@@ -95,6 +95,21 @@ def test_factory_converts_missing_startup_observer_to_uplift(monkeypatch) -> Non
     assert any("notion_continuity: validation missing" in item for item in kernel.startup_findings)
 
 
+def test_factory_records_raised_startup_observer_as_uplift(monkeypatch) -> None:
+    def broken_observer():
+        raise RuntimeError("diagnostic provider details must not escape")
+
+    monkeypatch.setattr(runtime, "get_in_process_notion_validation", broken_observer)
+
+    kernel = create_verified_runtime_kernel()
+
+    assert kernel.phase is RuntimePhase.BOOTSTRAPPED
+    assert kernel.startup_gates == runtime.EXPECTED_STARTUP_OBSERVERS
+    assert kernel.startup_findings == (
+        "notion_continuity: validation raised RuntimeError",
+    )
+
+
 def test_context_recovery_is_mandatory_before_begin(monkeypatch) -> None:
     kernel = _arm(monkeypatch)
     kernel.bind_task(
