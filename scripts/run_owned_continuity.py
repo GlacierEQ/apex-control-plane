@@ -316,7 +316,7 @@ def run_profile(path: Path, *, session_id: str, invocation_id: str,
                                            prior_session_id=previous_session_id,
                                            prior_invocation_id=previous_invocation_id,
                                            decision=decision)
-        return {**decision, **receipt, "status": "STARTUP_PRIOR_ACTION_APPLIED",
+        return {**decision, **receipt, "status": "STARTUP_DECISION_RECORDED",
                 "new_session_id": session_id, "new_invocation_id": invocation_id,
                 "index_executed": False}
     return run_owned_cloud_mission(
@@ -356,7 +356,7 @@ def run_registered_resume(path: Path, *, session_id: str, invocation_id: str,
                           previous_session_id=previous_session_id,
                           previous_invocation_id=previous_invocation_id,
                           auto_resume=auto_resume)
-    if outcome.get("status") != "STARTUP_PRIOR_ACTION_APPLIED":
+    if outcome.get("status") != "STARTUP_DECISION_RECORDED":
         raise ValueError("no authenticated prior recovery for dispatch")
     verified = read_startup_decision(path, session_id=session_id,
                                      invocation_id=invocation_id)

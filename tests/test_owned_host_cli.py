@@ -166,7 +166,7 @@ class StartupRecoveryTests(ProfileTests):
                     "journal_source_ref": "spiral-journal:head", "recovered_cursor": "continue:exact"}
         with mock.patch.object(module, "decide_next_action", return_value=decision) as recover, mock.patch.object(module, "run_owned_cloud_mission") as index:
             result = module.run_profile(self.path, session_id="new-session", invocation_id="new-turn", previous_session_id="old-session", previous_invocation_id="old-turn")
-        self.assertEqual(result["status"], "STARTUP_PRIOR_ACTION_APPLIED")
+        self.assertEqual(result["status"], "STARTUP_DECISION_RECORDED")
         self.assertFalse(result["index_executed"])
         recover.assert_called_once()
         index.assert_not_called()
@@ -238,7 +238,7 @@ class AutomaticPriorDiscoveryTests(ProfileTests):
             result = module.run_profile(self.path, session_id="fresh", invocation_id="next",
                                         auto_resume=True)
             index.assert_not_called()
-        self.assertEqual(result["status"], "STARTUP_PRIOR_ACTION_APPLIED")
+        self.assertEqual(result["status"], "STARTUP_DECISION_RECORDED")
         self.assertEqual(result["decision"], "DO_NOT_REPEAT_COMPLETED_INDEX")
         self.assertEqual(module.read_startup_decision(self.path, session_id="fresh",
                                                      invocation_id="next")["status"],

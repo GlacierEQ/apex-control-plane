@@ -8,7 +8,7 @@ class RegisteredResumeDispatchTests(unittest.TestCase):
     def setUp(self):
         self.path = Path('/private/profile.json')
         self.profile = {'startup_registered_action': 'VERIFY_REQUIRED_RETRIEVED_SOURCES'}
-        self.outcome = {'status': 'STARTUP_PRIOR_ACTION_APPLIED',
+        self.outcome = {'status': 'STARTUP_DECISION_RECORDED',
                         'startup_receipt_digest': 'sha256:one',
                         'retrieval_digest': 'sha256:two',
                         'action_source_ids': ['source:a']}
