@@ -268,27 +268,33 @@ jobs:
           grep -q 'literal_operator_words_preserved' /tmp/fidelity.err
           test ! -s /tmp/fidelity.out
 
-      - name: Prove request mode exposes all gates and remains degraded
+      - name: Prove request-mode CLI completes local runtime with startup uplift
         shell: bash
         run: |
           set +e
           CASEY_AUTO_BOOT_MODE=request python src/control_plane.py >/tmp/control-plane.json 2>/tmp/boot-request.json
           status=$?
           set -e
-          if [[ "$status" -ne 78 ]]; then
+          if [[ "$status" -ne 0 ]]; then
             cat /tmp/control-plane.json || true
             cat /tmp/boot-request.json || true
-            echo "request mode returned $status instead of the expected degraded exit 78" >&2
+            echo "request-mode CLI must preserve executable local work; received $status" >&2
             exit 1
           fi
-          grep -q 'glaciereq_notion_continuity_preflight' /tmp/boot-request.json
-          grep -q 'glaciereq_prime_directive_auto_boot' /tmp/boot-request.json
-          grep -q 'glaciereq_operator_fidelity_preflight' /tmp/boot-request.json
-          grep -q 'apex_genesis_enforced_startup' /tmp/boot-request.json
-          grep -q '"status": "continuation_required"' /tmp/boot-request.json
-          grep -q '"runtime_authorized": false' /tmp/boot-request.json
-          grep -q '"external_action_authorized": false' /tmp/boot-request.json
-          test ! -s /tmp/control-plane.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          payload = json.loads(Path("/tmp/control-plane.json").read_text(encoding="utf-8"))
+          runtime = payload["apex_runtime"]
+          uplift = runtime["startup_uplift"]
+          assert runtime["phase"] == "complete", runtime
+          assert runtime["external_action_authorized"] is False, runtime
+          assert payload["result"]["status"] == "completed", payload["result"]
+          assert payload["result"]["external_action_authorized"] is False, payload["result"]
+          assert uplift["required"] is True, uplift
+          assert uplift["findings"], uplift
+          PY
           PYTHONPATH=src \
           CASEY_AUTO_BOOT=1 \
           CASEY_AUTO_BOOT_MODE=request \
