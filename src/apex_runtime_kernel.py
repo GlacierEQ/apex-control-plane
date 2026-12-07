@@ -606,10 +606,18 @@ def create_verified_runtime_kernel(
     # fidelity apparatus; only the surviving notion-continuity validation
     # remains attached here.
     gate_values = (
-        ("notion_continuity", get_in_process_notion_validation()),
+        ("notion_continuity", get_in_process_notion_validation),
     )
     findings: list[str] = []
-    for name, validation in gate_values:
+    for name, observer in gate_values:
+        try:
+            validation = observer()
+        except Exception as exc:
+            # Observer failure is recoverable startup evidence. Do not let a
+            # diagnostic provider exception veto construction of the repair-
+            # forward kernel; retain only the exception type, not its payload.
+            findings.append(f"{name}: validation raised {type(exc).__name__}")
+            continue
         if validation is None:
             findings.append(f"{name}: validation missing")
             continue
