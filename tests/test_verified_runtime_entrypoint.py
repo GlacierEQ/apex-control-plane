@@ -84,12 +84,14 @@ class FakeKernel:
         return self.snapshot()
 
 
-def _session(kernel: FakeKernel):
+def _session(kernel: FakeKernel, uplift_findings=()):
     return SimpleNamespace(
         session_id="session-test",
         status="complete",
         gates=EXPECTED_GATES,
         runtime_kernel=kernel,
+        uplift_required=bool(uplift_findings),
+        uplift_findings=tuple(uplift_findings),
     )
 
 
@@ -169,6 +171,39 @@ def test_verified_smoke_traverses_kernel_to_complete_readback(monkeypatch) -> No
     ]
     assert payload["apex_runtime"]["runtime_id"] == "runtime-test"
     assert payload["apex_runtime"]["strong_boot_session_id"] == "session-test"
+    assert payload["apex_runtime"]["external_action_authorized"] is False
+    assert payload["apex_runtime"]["startup_uplift"] == {
+        "required": False,
+        "findings": [],
+    }
+
+
+def test_verified_smoke_receipt_preserves_recoverable_startup_findings(monkeypatch) -> None:
+    kernel = FakeKernel()
+    findings = (
+        "notion_continuity: receipt missing; converted to startup uplift",
+        "prime_directive: source unavailable; repair observer",
+    )
+    session = _session(kernel, findings)
+    monkeypatch.setattr(entry, "require_strong_boot", lambda: session)
+    monkeypatch.setattr(
+        entry,
+        "_process_synthetic_event",
+        lambda: {"status": "completed", "external_action_authorized": False},
+    )
+
+    payload = entry.execute_verified_local_smoke(
+        {
+            "APEX_STRONG_BOOT_SESSION": session,
+            "APEX_RUNTIME_KERNEL": kernel,
+        }
+    )
+
+    assert payload["apex_runtime"]["phase"] == "complete"
+    assert payload["apex_runtime"]["startup_uplift"] == {
+        "required": True,
+        "findings": list(findings),
+    }
     assert payload["apex_runtime"]["external_action_authorized"] is False
 
 
