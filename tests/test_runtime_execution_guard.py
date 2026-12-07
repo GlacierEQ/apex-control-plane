@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import runpy
 import sys
 
 import runtime_execution_guard as guard
@@ -45,6 +46,29 @@ def test_direct_legacy_runtime_reroutes_to_canonical_entrypoint(monkeypatch, cap
     assert '"boot_status": "rerouting"' in error
     assert '"runtime_authorized": true' in error
     assert '"external_action_authorized": "route_local"' in error
+
+
+def test_legacy_runtime_module_invokes_guard_before_direct_smoke(monkeypatch) -> None:
+    class GuardReached(Exception):
+        pass
+
+    calls: list[bool] = []
+
+    def fake_guard() -> None:
+        calls.append(True)
+        raise GuardReached
+
+    monkeypatch.setattr(guard, "enforce_verified_runtime_boundary", fake_guard)
+    monkeypatch.setattr(sys, "argv", [str(SRC / "control_plane_runtime.py")])
+
+    try:
+        runpy.run_path(str(SRC / "control_plane_runtime.py"), run_name="__main__")
+    except GuardReached:
+        pass
+    else:
+        raise AssertionError("legacy runtime executed its direct smoke before the guard")
+
+    assert calls == [True]
 
 
 def test_verified_entrypoints_are_not_rerouted(monkeypatch) -> None:
