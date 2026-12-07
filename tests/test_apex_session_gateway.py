@@ -4,6 +4,8 @@ A summary can index an original message; it can never acquire user authorship.
 All examples are synthetic. No native ChatGPT hook or production provider is implied.
 """
 import hashlib
+from pathlib import Path
+import tempfile
 import unittest
 
 from src.apex_session_gateway import (
@@ -11,6 +13,7 @@ from src.apex_session_gateway import (
     GatewayModelOutput, ContinuationEnvelope, run_admitted_session,
 )
 from src.apex_session_gateway import ContextApplication, Recovery
+from src.apex_session_gateway_store import GatewayCheckpointStore
 
 
 class ExistingJournal:
@@ -47,6 +50,13 @@ class SessionGatewayTests(unittest.TestCase):
         }
         self.user_assertion = assertion("original:user:middle", "user", USER_MIDDLE)
         self.assistant_assertion = assertion("original:assistant:first", "assistant", ASSISTANT_FIRST)
+
+    def new_context_store(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        return GatewayCheckpointStore(
+            Path(temp.name) / "context-applications.sqlite", mission_id="case-A"
+        )
 
     def apply(self, recovery):
         self.events.append("apply")
@@ -86,7 +96,8 @@ class SessionGatewayTests(unittest.TestCase):
         return self.saved[key]
 
     def invoke(self, *, model=None, resolve_source=None, expected="case-A",
-               apply=None, persist=None, readback=None, invocation_id="turn-1"):
+               apply=None, persist=None, readback=None, invocation_id="turn-1",
+               context_store=None):
         return run_admitted_session(
             journal=ExistingJournal(), chat_session_id="new-session-1",
             kernel=RecordingKernel(), expected_mission_id=expected,
@@ -97,6 +108,7 @@ class SessionGatewayTests(unittest.TestCase):
             reserve=self.reserve,
             persist=persist if persist is not None else self.persist,
             readback=readback if readback is not None else self.readback,
+            context_store=context_store if context_store is not None else self.new_context_store(),
         )
 
     def test_context_application_must_match_recovered_source_before_reservation(self):
@@ -166,7 +178,7 @@ class SessionGatewayTests(unittest.TestCase):
         from src.apex_session_gateway import execute_with_recovered_context
         resumed = Recovery("case-A", "spiral-journal:checkpoint", "cursor-7",
                            (), (), False)
-        with self.assertRaisesRegex(GatewayDenied, "historical context application"):
+        with self.assertRaisesRegex(GatewayDenied, "context application callback required"):
             execute_with_recovered_context(
                 journal=resumed, chat_session_id="continued-session",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
@@ -195,21 +207,35 @@ class SessionGatewayTests(unittest.TestCase):
         from src.apex_session_gateway import execute_with_recovered_context
         mislabeled = Recovery("case-A", "original:user:middle", "cursor-7",
                               ("preserve the complete mission scope",), (), False)
-        with self.assertRaisesRegex(GatewayDenied, "historical context application"):
+        with self.assertRaisesRegex(GatewayDenied, "context application callback required"):
             execute_with_recovered_context(
                 journal=mislabeled, chat_session_id="new-session", kernel=RecordingKernel(),
                 expected_mission_id="case-A", apply_context=None,
                 execute=lambda _: self.fail("executor must not run"),
             )
 
+    def test_material_recovery_without_durable_context_store_fails_before_apply_or_reservation(self):
+        with self.assertRaisesRegex(GatewayDenied, "durable context-application store"):
+            run_admitted_session(
+                journal=ExistingJournal(), chat_session_id="new-session-no-store",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                invocation_id="turn-no-store", apply_context=self.apply,
+                invoke_model=self.model, resolve_source=self.sources.__getitem__,
+                reserve=self.reserve, persist=self.persist, readback=self.readback,
+            )
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.reservations, set())
+        self.assertEqual(self.saved, {})
+
     def test_recovered_context_without_application_denied_before_reservation(self):
-        with self.assertRaisesRegex(GatewayDenied, "historical context application"):
+        with self.assertRaisesRegex(GatewayDenied, "context application callback required"):
             run_admitted_session(
                 journal=ExistingJournal(), chat_session_id="new-session-1",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
                 invocation_id="turn-1", apply_context=None,
                 invoke_model=self.model, resolve_source=self.sources.__getitem__,
                 reserve=self.reserve, persist=self.persist, readback=self.readback,
+                context_store=self.new_context_store(),
             )
         self.assertEqual(self.events, [])
         self.assertEqual(self.reservations, set())
@@ -292,12 +318,13 @@ class SessionGatewayTests(unittest.TestCase):
             self.invoke(readback=unverified)
         self.assertEqual(len(self.reservations), 1)
 
-    def test_repeat_invocation_is_denied_without_duplicate_checkpoint(self):
-        self.invoke()
+    def test_repeat_invocation_reuses_applied_context_and_denies_duplicate_model(self):
+        context_store = self.new_context_store()
+        self.invoke(context_store=context_store)
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
-            self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve"])
+            self.invoke(context_store=context_store)
+        self.assertEqual(self.events, ["reserve"])
         self.assertEqual(len(self.saved), 1)
 
     def test_wrong_mission_never_runs_model(self):
@@ -358,17 +385,18 @@ class SessionGatewayTests(unittest.TestCase):
             self.invoke(model=model)
         self.assertEqual(self.saved, {})
 
-    def test_failing_model_retains_reservation_and_cannot_replay(self):
+    def test_failing_model_retains_reservation_and_retry_does_not_reapply_context(self):
+        context_store = self.new_context_store()
         def raises(receipt):
             self.events.append("model")
             raise RuntimeError("model failed after invocation")
         with self.assertRaisesRegex(RuntimeError, "model failed"):
-            self.invoke(model=raises)
+            self.invoke(model=raises, context_store=context_store)
         self.assertEqual(self.events, ["apply", "reserve", "model"])
         self.assertEqual(self.saved, {})
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
-            self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "model", "apply", "reserve"])
+            self.invoke(context_store=context_store)
+        self.assertEqual(self.events, ["apply", "reserve", "model", "reserve"])
 
 if __name__ == "__main__":
     unittest.main()

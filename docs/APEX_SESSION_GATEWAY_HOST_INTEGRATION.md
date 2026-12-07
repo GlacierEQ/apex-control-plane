@@ -60,11 +60,15 @@ output = run_admitted_session(
     reserve=store.reserve,
     persist=store.persist,
     readback=store.readback,
+    context_store=store,  # mandatory for material recovered context; APPLIED receipt is read back independently
 )
 ```
 
 The above placeholders are obligations of the **real host**, not automatically
-resolved by GitHub code. The host must avoid sending messages before
+resolved by GitHub code. Material recovered context fails closed unless the
+same durable store (or an equivalent provider implementing `apply_context_once`)
+reserves, applies, and independently reads back an APPLIED context receipt before
+the model-operation reservation. The host must avoid sending messages before
 `run_admitted_session` returns successfully. A host that invokes its model
 outside this gateway bypasses enforcement.
 

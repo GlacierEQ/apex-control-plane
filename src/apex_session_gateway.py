@@ -315,7 +315,7 @@ def run_admitted_session(
     context_store: Any = None,
     reconcile_context_application: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None,
 ) -> GatewayModelOutput:
-    """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
+    """Admit -> context reserve/apply/APPLIED readback -> model reserve -> invoke -> validate -> persist/readback.
 
     Host-provided callbacks are not authenticated automatically. This gateway
     only certifies equivalence to the supplied original-source resolver/store;
@@ -378,6 +378,10 @@ def run_admitted_session(
         return output
 
     def apply_context_once(recovery: Recovery) -> ContextApplication:
+        if context_store is None:
+            raise GatewayDenied(
+                "material context requires a durable context-application store and receipt readback"
+            )
         method = getattr(context_store, "apply_context_once", None)
         if not callable(method):
             raise GatewayDenied(
@@ -407,5 +411,5 @@ def run_admitted_session(
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context_once if context_store is not None else apply_context,
+        apply_context=apply_context_once,
     )
