@@ -32,6 +32,11 @@ from approved_operation_bridge import (
     validate_execution_receipt,
 )
 from connector_receipts import ConnectorReadReceipt, receipt_audit_details, validate_read_receipt
+from runtime_execution_guard import enforce_verified_runtime_boundary
+
+# Direct legacy execution must enter through the canonical boot/runtime path.
+# Ordinary imports from control_plane.py and the verified runtime are unchanged.
+enforce_verified_runtime_boundary()
 
 ENVELOPE_VERSION = "1.0.0"
 CASE_EVENT_SCHEMA_ID = "urn:casebrain:schema:case-event:1.0.0"
