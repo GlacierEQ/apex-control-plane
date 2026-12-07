@@ -177,16 +177,31 @@ jobs:
           grep -q 'glaciereq_notion_continuity_preflight' /tmp/site.err
           grep -q 'glaciereq_prime_directive_auto_boot' /tmp/site.err
 
-      - name: Prove legacy runtime cannot bypass verified boundary
+      - name: Prove legacy runtime reroutes through verified canonical boundary
         shell: bash
         run: |
           set +e
           CASEY_AUTO_BOOT_MODE=strict python src/control_plane_runtime.py >/tmp/legacy.out 2>/tmp/legacy.err
           status=$?
           set -e
-          test "$status" -eq 78
-          test ! -s /tmp/legacy.out
-          grep -q 'direct control_plane_runtime execution is disabled' /tmp/legacy.err
+          if [[ "$status" -ne 0 ]]; then
+            cat /tmp/legacy.out || true
+            cat /tmp/legacy.err || true
+            echo "legacy entry must reroute through the verified runtime; received $status" >&2
+            exit 1
+          fi
+          grep -q '"boot_status": "rerouting"' /tmp/legacy.err
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          payload = json.loads(Path("/tmp/legacy.out").read_text(encoding="utf-8"))
+          runtime = payload["apex_runtime"]
+          assert runtime["phase"] == "complete", runtime
+          assert runtime["external_action_authorized"] is False, runtime
+          assert runtime["startup_uplift"]["required"] is True, runtime
+          assert payload["result"]["external_action_authorized"] is False, payload["result"]
+          PY
 
       - name: Prove request-mode auto-boot is diagnostic only
         shell: bash
