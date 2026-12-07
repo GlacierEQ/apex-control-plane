@@ -152,46 +152,65 @@ jobs:
             tests/test_scan_repos.py \
             jack/tests/test_jack_relentless_gate.py
 
-      - name: Prove strict mode fails closed without receipt
+      - name: Prove strict mode uplifts missing receipt and completes local runtime
         shell: bash
         run: |
           set +e
           CASEY_AUTO_BOOT_MODE=strict python src/control_plane.py >/tmp/boot.out 2>/tmp/boot.err
           status=$?
           set -e
-          if [[ "$status" -ne 78 ]]; then
+          if [[ "$status" -ne 0 ]]; then
             cat /tmp/boot.out || true
             cat /tmp/boot.err || true
-            echo "expected exit 78, received $status" >&2
+            echo "recoverable missing receipt must not suppress runtime; received $status" >&2
             exit 1
           fi
-          grep -q 'glaciereq_notion_continuity_preflight' /tmp/boot.err
-          grep -q 'glaciereq_prime_directive_auto_boot' /tmp/boot.err
-          grep -q 'ground_truth_files_loaded' /tmp/boot.err
-          grep -q 'tool_inventory' /tmp/boot.err
-          test ! -s /tmp/boot.out
+          python - <<'PY'
+          import json
+          from pathlib import Path
 
-      - name: Prove malformed receipt fails closed without traceback
+          payload = json.loads(Path("/tmp/boot.out").read_text(encoding="utf-8"))
+          runtime = payload["apex_runtime"]
+          uplift = runtime["startup_uplift"]
+          assert runtime["phase"] == "complete", runtime
+          assert runtime["external_action_authorized"] is False, runtime
+          assert payload["result"]["status"] == "completed", payload["result"]
+          assert payload["result"]["external_action_authorized"] is False, payload["result"]
+          assert uplift["required"] is True, uplift
+          assert uplift["findings"], uplift
+          PY
+
+      - name: Prove malformed receipt becomes startup repair without suppressing runtime
         shell: bash
         run: |
           set +e
           CASEY_BOOT_RECEIPT_JSON='{' \
           CASEY_AUTO_BOOT_MODE=strict \
-          python src/control_plane.py >/tmp/malformed.out 2>/tmp/malformed.err
+          python src/control_plane.py >/tmp/boot.out 2>/tmp/boot.err
           status=$?
           set -e
-          if [[ "$status" -ne 78 ]]; then
-            cat /tmp/malformed.out || true
-            cat /tmp/malformed.err || true
-            echo "malformed receipt returned $status instead of 78" >&2
+          if [[ "$status" -ne 0 ]]; then
+            cat /tmp/boot.out || true
+            cat /tmp/boot.err || true
+            echo "malformed recoverable receipt must become uplift; received $status" >&2
             exit 1
           fi
-          grep -q '"boot_status": "blocked"' /tmp/malformed.err
-          grep -q 'CASEY_BOOT_RECEIPT_JSON is invalid' /tmp/malformed.err
-          ! grep -q 'Traceback' /tmp/malformed.err
-          test ! -s /tmp/malformed.out
+          python - <<'PY'
+          import json
+          from pathlib import Path
 
-      - name: Prove forged status environment cannot bypass strict boot
+          payload = json.loads(Path("/tmp/boot.out").read_text(encoding="utf-8"))
+          runtime = payload["apex_runtime"]
+          uplift = runtime["startup_uplift"]
+          assert runtime["phase"] == "complete", runtime
+          assert runtime["external_action_authorized"] is False, runtime
+          assert payload["result"]["status"] == "completed", payload["result"]
+          assert payload["result"]["external_action_authorized"] is False, payload["result"]
+          assert uplift["required"] is True, uplift
+          assert uplift["findings"], uplift
+          PY
+
+      - name: Prove forged status cannot suppress source-bound uplift or authorize external work
         shell: bash
         run: |
           set +e
@@ -202,17 +221,29 @@ jobs:
           CASEY_BOOT_STATUS=complete \
           GLACIEREQ_BOOT_RECEIPT_VERIFIED=1 \
           CASEY_AUTO_BOOT_MODE=strict \
-          python src/control_plane.py >/tmp/forged.out 2>/tmp/forged.err
+          python src/control_plane.py >/tmp/boot.out 2>/tmp/boot.err
           status=$?
           set -e
-          if [[ "$status" -ne 78 ]]; then
-            cat /tmp/forged.out || true
-            cat /tmp/forged.err || true
-            echo "forged status bypassed boot; received $status" >&2
+          if [[ "$status" -ne 0 ]]; then
+            cat /tmp/boot.out || true
+            cat /tmp/boot.err || true
+            echo "forged environment state must not suppress uplift or runtime; received $status" >&2
             exit 1
           fi
-          grep -q 'glaciereq_notion_continuity_preflight' /tmp/forged.err
-          test ! -s /tmp/forged.out
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          payload = json.loads(Path("/tmp/boot.out").read_text(encoding="utf-8"))
+          runtime = payload["apex_runtime"]
+          uplift = runtime["startup_uplift"]
+          assert runtime["phase"] == "complete", runtime
+          assert runtime["external_action_authorized"] is False, runtime
+          assert payload["result"]["status"] == "completed", payload["result"]
+          assert payload["result"]["external_action_authorized"] is False, payload["result"]
+          assert uplift["required"] is True, uplift
+          assert uplift["findings"], uplift
+          PY
 
       - name: Prove fidelity preflight itself fails closed
         shell: bash
