@@ -35,7 +35,7 @@ jobs:
         run: python -m compileall -q src tests
       - name: Test safety and resilience invariants
         run: python -m pytest -q
-      - name: Synthetic read-only smoke test in explicit degraded mode
+      - name: Synthetic read-only smoke completes with explicit startup uplift
         run: |
           set +e
           CASEY_AUTO_BOOT_MODE=request \
@@ -44,10 +44,23 @@ jobs:
             2> /tmp/casebrain-boot-request.json
           exit_code=$?
           set -e
-          test "$exit_code" -eq 78
-          grep -q 'glaciereq_prime_directive_auto_boot' /tmp/casebrain-boot-request.json
-          grep -q 'ground_truth_files_loaded' /tmp/casebrain-boot-request.json
-          grep -q 'tool_inventory' /tmp/casebrain-boot-request.json
-          grep -q '"status": "continuation_required"' /tmp/casebrain-boot-request.json
-          grep -q '"runtime_authorized": false' /tmp/casebrain-boot-request.json
-          grep -q '"external_action_authorized": false' /tmp/casebrain-boot-request.json
+          if [[ "$exit_code" -ne 0 ]]; then
+            cat /tmp/casebrain-smoke.json || true
+            cat /tmp/casebrain-boot-request.json || true
+            echo "recoverable startup findings must not suppress the read-only smoke; received $exit_code" >&2
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          payload = json.loads(Path("/tmp/casebrain-smoke.json").read_text(encoding="utf-8"))
+          runtime = payload["apex_runtime"]
+          uplift = runtime["startup_uplift"]
+          assert runtime["phase"] == "complete", runtime
+          assert runtime["external_action_authorized"] is False, runtime
+          assert payload["result"]["status"] == "completed", payload["result"]
+          assert payload["result"]["external_action_authorized"] is False, payload["result"]
+          assert uplift["required"] is True, uplift
+          assert uplift["findings"], uplift
+          PY
