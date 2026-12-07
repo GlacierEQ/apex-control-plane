@@ -578,7 +578,7 @@ class SessionGatewayTests(unittest.TestCase):
             journal.calls,
             [("new-session-1", "case-A", ("decision", "deadline"))],
         )
-        self.assertEqual(self.events, ["apply", "model", "reserve", "persist", "readback"])
+        self.assertEqual(self.events, ["apply", "reserve", "model", "persist", "readback"])
 
     def test_fact_key_container_subclass_is_rejected_before_live_journal_read(self):
         from src.apex_session_gateway import execute_with_recovered_context

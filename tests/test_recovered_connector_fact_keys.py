@@ -134,7 +134,7 @@ class FactKeyConnectorTests(unittest.TestCase):
                          ["apply", "reserve", "execute", "readback", "persist", "verify"])
 
     def test_string_fact_keys_are_not_treated_as_character_sequence(self):
-        with self.assertRaisesRegex(GatewayDenied, "sequence"):
+        with self.assertRaisesRegex(GatewayDenied, "exact built-in list or tuple"):
             self.dispatch(FactAwareJournal(self.events), fact_keys="source-fact")
         self.assertEqual(self.events, [])
         self.assertFalse(self.reserved)
