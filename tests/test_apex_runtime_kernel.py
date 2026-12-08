@@ -292,6 +292,36 @@ def test_outcome_evidence_rejects_truthy_non_boolean_values(monkeypatch) -> None
     assert completed.phase == "complete"
 
 
+def test_invalid_verified_gain_ref_does_not_append_partial_success_receipt(monkeypatch) -> None:
+    kernel = _arm(monkeypatch)
+    _bind_mutation(kernel)
+    kernel.begin()
+    kernel.record_execution("execution:invalid-gain")
+    kernel.record_test("pytest:valid", passed=True)
+    kernel.record_adversarial_test("pytest:valid-adversarial", passed=True)
+
+    with pytest.raises(RuntimeViolation, match="provider-or-kind:locator form"):
+        kernel.record_verification(
+            "verification:invalid-gain",
+            passed=True,
+            verified_gain_refs=("not-a-valid-reference",),
+        )
+
+    snapshot = kernel.snapshot()
+    assert snapshot.phase is RuntimePhase.VERIFYING
+    assert "verification" not in snapshot.receipt_kinds
+    assert snapshot.verified_gain_refs == ()
+
+    completed_verification = kernel.record_verification(
+        "verification:valid-gain",
+        passed=True,
+        verified_gain_refs=("gain:validated",),
+    )
+    assert completed_verification.phase is RuntimePhase.VERIFIED
+    assert completed_verification.receipt_kinds.count("verification") == 1
+    assert completed_verification.verified_gain_refs == ("gain:validated",)
+
+
 def test_instruction_drift_is_detected_without_becoming_startup_authority(monkeypatch) -> None:
     kernel = _arm(monkeypatch)
     _bind_mutation(kernel)
