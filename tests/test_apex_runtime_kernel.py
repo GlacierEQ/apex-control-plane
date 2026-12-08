@@ -238,6 +238,60 @@ def test_failed_adversarial_test_forces_repair(monkeypatch) -> None:
     assert "adversarial_test_failed" in result.repair_reasons
 
 
+def test_outcome_evidence_rejects_truthy_non_boolean_values(monkeypatch) -> None:
+    kernel = _arm(monkeypatch)
+    _bind_mutation(kernel)
+    kernel.begin()
+    kernel.record_execution("execution:strict-bool")
+
+    with pytest.raises(RuntimeViolation, match="passed must be a boolean"):
+        kernel.record_test("pytest:forged-truthy", passed="false")
+    assert kernel.phase is RuntimePhase.TESTING
+    assert "test" not in kernel.snapshot().receipt_kinds
+
+    kernel.record_test("pytest:valid", passed=True)
+    with pytest.raises(RuntimeViolation, match="passed must be a boolean"):
+        kernel.record_adversarial_test("pytest:forged-integer", passed=1)
+    assert kernel.phase is RuntimePhase.ADVERSARIAL_TESTING
+    assert "adversarial_test" not in kernel.snapshot().receipt_kinds
+
+    kernel.record_adversarial_test("pytest:valid-adversarial", passed=True)
+    with pytest.raises(RuntimeViolation, match="passed must be a boolean"):
+        kernel.record_verification("verification:forged-truthy", passed="false")
+    assert kernel.phase is RuntimePhase.VERIFYING
+    assert "verification" not in kernel.snapshot().receipt_kinds
+
+    kernel.record_verification(
+        "verification:valid",
+        passed=True,
+        verified_gain_refs=("gain:strict-bool",),
+    )
+    kernel.begin_persistence()
+    kernel.record_persistence("persistence:strict-bool")
+
+    with pytest.raises(RuntimeViolation, match="matches_expected_state must be a boolean"):
+        kernel.record_readback(
+            "readback:forged-string",
+            matches_expected_state="false",
+            target_reached=True,
+        )
+    with pytest.raises(RuntimeViolation, match="target_reached must be a boolean"):
+        kernel.record_readback(
+            "readback:forged-integer",
+            matches_expected_state=True,
+            target_reached=1,
+        )
+    assert kernel.phase is RuntimePhase.READBACK
+    assert "readback" not in kernel.snapshot().receipt_kinds
+
+    completed = kernel.record_readback(
+        "readback:valid",
+        matches_expected_state=True,
+        target_reached=True,
+    )
+    assert completed.phase == "complete"
+
+
 def test_instruction_drift_is_detected_without_becoming_startup_authority(monkeypatch) -> None:
     kernel = _arm(monkeypatch)
     _bind_mutation(kernel)
