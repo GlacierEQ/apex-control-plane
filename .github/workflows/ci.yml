@@ -53,11 +53,11 @@ jobs:
         run: deno test supabase/functions/memory-context-compiler/graph_batch_limits_test.ts
       - name: Run graph-batch SQL contract in disposable PostgreSQL 17
         env:
-          PGPASSWORD: postgres
+          POSTGRES_CONTAINER: \${{ job.services.postgres.id }}
         run: |
-          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/apex_memories_contract_schema.sql
-          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261204230000_memory_graph_batch_v1.sql
-          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/memory_graph_batch_v1.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/fixtures/apex_memories_contract_schema.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261204230000_memory_graph_batch_v1.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/memory_graph_batch_v1.sql
       - name: Restore prior GitHub source observation checkpoint
         id: restore_feedback
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.full_test_suite.outcome == 'success' }}
