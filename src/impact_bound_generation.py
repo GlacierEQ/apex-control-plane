@@ -16,18 +16,19 @@ bound Operator class before fidelity enforcement.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
-from typing import Any, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 from continuous_impact_selection import (
     ContinuousImpactSelector,
+    ImpactAttempt,
     ImpactCandidate,
     ImpactDecision,
     ImpactSelectionViolation,
-    ImpactAttempt,
 )
-from prosecution_pressure import ProsecutionPressure, ROUTE_KINDS
+from prosecution_pressure import ROUTE_KINDS, ProsecutionPressure
 
 
 class ImpactBoundGenerationViolation(RuntimeError):

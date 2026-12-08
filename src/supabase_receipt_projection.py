@@ -7,10 +7,11 @@ receipt identity, provider references, and digests of provider state.
 """
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
-import json
-from typing import Any, Callable, Mapping
+from typing import Any
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 

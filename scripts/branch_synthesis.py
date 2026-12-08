@@ -17,26 +17,27 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Protocol
+from typing import Any, Protocol
 
 SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 DATE_END = re.compile(r"[-_](?:20\d{2}[-_]?(?:0[1-9]|1[0-2])[-_]?(?:0[1-9]|[12]\d|3[01])|20\d{6})$")
-HEX_END = re.compile(r"[-_][0-9a-f]{7,40}$", re.I)
-VERSION_END = re.compile(r"[-_]v\d+(?:[-_.]\d+)*$", re.I)
+HEX_END = re.compile(r"[-_][0-9a-f]{7,40}$", re.IGNORECASE)
+VERSION_END = re.compile(r"[-_]v\d+(?:[-_.]\d+)*$", re.IGNORECASE)
 ITERATION_END = frozenset({"active","actual","build","check","code","exec","final","impl","live","only","patch","real","run","ship","work","write"})
 MAX_BRANCHES = 1000
 MAX_PATHS = 300
 MAX_TREE_ENTRIES = 100000
 PATH_SIGNALS = (
-    (re.compile(r"(^|/)(tests?|specs?)(/|$)", re.I), 5, "tests"),
-    (re.compile(r"(^|/)(evidence|forensic|timeline|contradiction|docket)(/|$)", re.I), 7, "legal-intelligence"),
-    (re.compile(r"\.(py|ts|tsx|js|jsx|rs|go|java|kt|swift|rb|cs|cpp|c|h)$", re.I), 4, "executable-code"),
-    (re.compile(r"(^|/)(workflows?|\.github/workflows)(/|$)", re.I), 3, "automation"),
-    (re.compile(r"(^|/)(schemas?|contracts?|interfaces?)(/|$)", re.I), 3, "interfaces"),
+    (re.compile(r"(^|/)(tests?|specs?)(/|$)", re.IGNORECASE), 5, "tests"),
+    (re.compile(r"(^|/)(evidence|forensic|timeline|contradiction|docket)(/|$)", re.IGNORECASE), 7, "legal-intelligence"),
+    (re.compile(r"\.(py|ts|tsx|js|jsx|rs|go|java|kt|swift|rb|cs|cpp|c|h)$", re.IGNORECASE), 4, "executable-code"),
+    (re.compile(r"(^|/)(workflows?|\.github/workflows)(/|$)", re.IGNORECASE), 3, "automation"),
+    (re.compile(r"(^|/)(schemas?|contracts?|interfaces?)(/|$)", re.IGNORECASE), 3, "interfaces"),
 )
 
 class BranchSynthesisError(RuntimeError):
@@ -270,7 +271,7 @@ def _report_repository(row: RepositoryInventory) -> dict[str, Any]:
 
 def synthesis_report(inventories: Iterable[RepositoryInventory]) -> dict[str, Any]:
     rows = sorted(inventories, key=lambda row: row.repository.casefold())
-    return {"schema":"APEX_BRANCH_SYNTHESIS_V1","generated_at":datetime.now(timezone.utc).isoformat(),"semantics":{"baseline":"current default is the floor","preservation":"unique/diverged/ambiguous branches remain donors until composed","retirement":"reachable heads or fully content-equivalent replayed heads qualify; this tool never mutates refs","privacy":"changed paths are used in-memory for scoring but suppressed from reports; no source bytes or legal narratives"},"repository_count":len(rows),"branch_count":sum(row.branch_count for row in rows),"donor_count":sum(row.donor_count for row in rows),"absorbed_count":sum(row.absorbed_count for row in rows),"review_required_count":sum(row.review_required_count for row in rows),"repositories":[_report_repository(row) for row in rows]}
+    return {"schema":"APEX_BRANCH_SYNTHESIS_V1","generated_at":datetime.now(UTC).isoformat(),"semantics":{"baseline":"current default is the floor","preservation":"unique/diverged/ambiguous branches remain donors until composed","retirement":"reachable heads or fully content-equivalent replayed heads qualify; this tool never mutates refs","privacy":"changed paths are used in-memory for scoring but suppressed from reports; no source bytes or legal narratives"},"repository_count":len(rows),"branch_count":sum(row.branch_count for row in rows),"donor_count":sum(row.donor_count for row in rows),"absorbed_count":sum(row.absorbed_count for row in rows),"review_required_count":sum(row.review_required_count for row in rows),"repositories":[_report_repository(row) for row in rows]}
 
 def write_report(path: str | Path, payload: Mapping[str, Any]) -> None:
     destination = Path(path); destination.parent.mkdir(parents=True, exist_ok=True); temp_path: Path | None = None

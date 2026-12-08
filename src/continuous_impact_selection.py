@@ -13,26 +13,27 @@ comparison before it is eligible to become the next operation.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from hashlib import sha256
 import json
 import os
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 try:  # Package import under pytest / library consumers.
     from .adaptive_intelligence import (
+        DEFAULT_WEIGHTS,
         AdaptiveCandidate,
         AdaptiveIntelligenceEngine,
         AdaptiveRanker,
-        DEFAULT_WEIGHTS,
     )
 except ImportError:  # Direct src-on-PYTHONPATH runtime entrypoints.
     from adaptive_intelligence import (
+        DEFAULT_WEIGHTS,
         AdaptiveCandidate,
         AdaptiveIntelligenceEngine,
         AdaptiveRanker,
-        DEFAULT_WEIGHTS,
     )
 
 try:

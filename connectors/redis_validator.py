@@ -1,6 +1,8 @@
 """Redis connector validator — TCP reachability, no redis-py required."""
-import os, socket
+import os
+import socket
 from urllib.parse import urlparse
+
 
 def validate(redis_url: str = None) -> dict:
     redis_url = redis_url or os.environ.get("APEX_REDIS_URL", "")

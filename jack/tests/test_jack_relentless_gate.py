@@ -4,11 +4,11 @@ from jack.src.jack_relentless_gate import (
     GateState,
     Status,
     completion_ready,
-    independent_execution_ready,
-    progress_ready,
     evaluate,
     from_mapping,
+    independent_execution_ready,
     missing,
+    progress_ready,
     validate_receipt,
 )
 
@@ -323,6 +323,7 @@ def test_receipt_rejects_self_certified_independent_route_without_identity():
 
 def test_onnx_gate_runtime_matches_boolean_truth_table():
     from pathlib import Path
+
     import numpy as np
     import onnxruntime as ort
 

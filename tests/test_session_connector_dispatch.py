@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
-import sys
 
 import pytest
 
@@ -18,7 +18,6 @@ from session_connector_dispatch import (
     build_session_operation_plan,
     receipt_from_observation,
 )
-
 
 CATALOG_PATH = ROOT / "config" / "apex_connector_catalog.json"
 NOW = datetime(2026, 8, 22, 12, 0, tzinfo=UTC)

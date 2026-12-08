@@ -5,8 +5,9 @@ This module enforces both boundaries before dispatching provider-native effects.
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Any
 
 
 class AdmissionDenied(ValueError):
@@ -174,7 +175,10 @@ def dispatch_recovered_once(
         if mission_scope is not None or execution_evidence is not None:
             if mission_scope is None or execution_evidence is None:
                 raise AdmissionDenied("mission fidelity requires both intent and execution evidence")
-            from .mission_fidelity_admission import assess_mission_fidelity, FidelityViolation
+            from .mission_fidelity_admission import (
+                FidelityViolation,
+                assess_mission_fidelity,
+            )
             try:
                 fidelity = assess_mission_fidelity(mission_scope, execution_evidence)
             except FidelityViolation as exc:

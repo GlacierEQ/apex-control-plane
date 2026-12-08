@@ -14,13 +14,14 @@ Design constraints:
 """
 from __future__ import annotations
 
+import json
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from enum import Enum
 from hashlib import sha256
-import json
-import time
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 from uuid import uuid4
 
 from approved_operation_bridge import (
@@ -31,7 +32,11 @@ from approved_operation_bridge import (
     validate_approved_action_request,
     validate_execution_receipt,
 )
-from connector_receipts import ConnectorReadReceipt, receipt_audit_details, validate_read_receipt
+from connector_receipts import (
+    ConnectorReadReceipt,
+    receipt_audit_details,
+    validate_read_receipt,
+)
 
 ENVELOPE_VERSION = "1.0.0"
 CASE_EVENT_SCHEMA_ID = "urn:casebrain:schema:case-event:1.0.0"

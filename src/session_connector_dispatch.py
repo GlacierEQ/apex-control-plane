@@ -7,17 +7,18 @@ then supplies the in-memory observation to receipt_from_observation().
 """
 from __future__ import annotations
 
+import json
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
-import json
 from pathlib import Path
-import re
-from typing import Any, Mapping
+from typing import Any
 
 from authenticated_session_bridge import ProviderObservation, build_read_receipt
 from connector_bridge_contract import build_read_request
-from connector_receipts import ConnectorCatalog, ConnectorReceiptError, canonical_json
+from connector_receipts import ConnectorCatalog, canonical_json
 
 
 class SessionDispatchError(RuntimeError):

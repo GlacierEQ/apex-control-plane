@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 BEGIN = "<!-- GLACIEREQ_OPERATOR_KERNEL:BEGIN -->"
@@ -52,7 +52,7 @@ def replace_managed_block(existing: str, managed: str) -> str:
 
 def create_exact_backup(path: Path, destination_dir: Path) -> Path:
     """Create an exclusive exact-byte backup with a collision-resistant name."""
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     backup = destination_dir / f"AGENTS.md.backup.{stamp}.{secrets.token_hex(4)}"
     with backup.open("xb") as handle:
         handle.write(path.read_bytes())

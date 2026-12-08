@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Execute one real GitHub file effect and verify via native API readback."""
 from __future__ import annotations
+
 import argparse
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from operational_core import OperationalCore

@@ -4,16 +4,19 @@ Unlike in-memory mocks these prove restart, durable cursor, no-replay and tamper
 The SQLite proof applies to workers sharing a filesystem, NOT native ChatGPT cold boot.
 """
 import json
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from src.connector_mission_router import (
-    AdmissionDenied, ConnectorCapability, MissionAdmission, dispatch_once
+    AdmissionDenied,
+    ConnectorCapability,
+    MissionAdmission,
+    dispatch_once,
 )
 from src.mission_resume import MissionCheckpointStore, ResumeError
 

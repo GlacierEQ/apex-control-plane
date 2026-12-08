@@ -5,6 +5,7 @@ Content-checks shipped mechanism CALL outputs only.
 Never import-only, class-name-only, field-echo, or sample-string theater.
 """
 from __future__ import annotations
+
 import importlib
 import inspect
 import json

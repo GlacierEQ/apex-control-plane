@@ -8,8 +8,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from control_plane import ControlPlane, Worker  # noqa: E402
-from jack_casebuilder_control import (  # noqa: E402
+from control_plane import ControlPlane, Worker
+from jack_casebuilder_control import (
     JackCasebuilderContractError,
     build_control_plane_receipt,
     compile_jack_execution_queue,
@@ -103,7 +103,9 @@ def test_queue_bridges_into_current_impact_selector_contract() -> None:
 def test_pressure_routing_distinguishes_institutional_pursuit_from_analysis() -> None:
     """The real APEX selector must see Jack job types, not generic execution."""
     from prosecution_pressure import (
-        ProsecutionSignal, assess_prosecution_pressure, pressure_adjusted_features,
+        ProsecutionSignal,
+        assess_prosecution_pressure,
+        pressure_adjusted_features,
     )
 
     candidates = queue_to_impact_candidates(compile_jack_execution_queue(graph(), conversion=conversion()))

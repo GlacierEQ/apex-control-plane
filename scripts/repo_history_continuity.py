@@ -7,7 +7,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-
 SUSPECT_CLASSES = {
     "DEFAULT_BRANCH_CHANGED",
     "HEAD_DISAPPEARED",

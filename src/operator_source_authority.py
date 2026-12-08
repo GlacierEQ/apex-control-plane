@@ -8,8 +8,9 @@ or degraded continuation rather than becoming a generalized mission stop.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from operator_source_binding_contract import SourceResolver, verify_source_span_binding
 

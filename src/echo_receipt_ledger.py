@@ -10,13 +10,13 @@ facts; this ledger records and verifies evidence and never grants execution auth
 """
 from __future__ import annotations
 
-from dataclasses import asdict
 import json
+from collections.abc import Iterable
+from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from src.verified_changeset import MutationReceipt
-
 
 GENESIS_ROOT = "GENESIS_ROOT"
 

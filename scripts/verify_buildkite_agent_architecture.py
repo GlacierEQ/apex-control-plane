@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Fail closed when Buildkite agent architecture contradicts verified machine truth."""
 from __future__ import annotations
-import argparse, json
+
+import argparse
+import json
 from pathlib import Path
 from typing import Any
+
 ALIASES={"amd64":"x86_64","x64":"x86_64","x86-64":"x86_64","x86_64":"x86_64","aarch64":"arm64","arm64":"arm64"}
 def normalize_arch(value: Any)->str:
     raw=str(value or "").strip().lower(); return ALIASES.get(raw,raw)

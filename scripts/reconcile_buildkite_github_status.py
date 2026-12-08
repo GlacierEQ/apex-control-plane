@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Verify that an exact GitHub commit carries the expected Buildkite status projection."""
 from __future__ import annotations
-import argparse, json, os, re, urllib.error, urllib.request
-from dataclasses import dataclass, asdict
+
+import argparse
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 

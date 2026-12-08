@@ -1,16 +1,17 @@
 """Durable event/work/receipt kernel for the interconnected APEX control plane."""
 from __future__ import annotations
 
+import json
+import os
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from fnmatch import fnmatchcase
 from hashlib import sha256
-import json
-import os
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any
 from uuid import uuid4
 
 
@@ -128,7 +129,7 @@ class ControlEvent:
         }
 
     @classmethod
-    def from_record(cls, row: Mapping[str, Any]) -> "ControlEvent":
+    def from_record(cls, row: Mapping[str, Any]) -> ControlEvent:
         return cls(
             event_id=str(row["event_id"]),
             event_type=str(row["event_type"]),
@@ -178,7 +179,7 @@ class WorkItem:
         return row
 
     @classmethod
-    def from_record(cls, row: Mapping[str, Any]) -> "WorkItem":
+    def from_record(cls, row: Mapping[str, Any]) -> WorkItem:
         return cls(
             work_id=str(row["work_id"]), mission_id=str(row["mission_id"]),
             correlation_id=str(row["correlation_id"]), domain=str(row["domain"]),
@@ -216,7 +217,7 @@ class ExecutionReceipt:
         }
 
     @classmethod
-    def from_record(cls, row: Mapping[str, Any]) -> "ExecutionReceipt":
+    def from_record(cls, row: Mapping[str, Any]) -> ExecutionReceipt:
         return cls(
             receipt_id=str(row["receipt_id"]), work_id=str(row["work_id"]),
             mission_id=str(row["mission_id"]), correlation_id=str(row["correlation_id"]),
@@ -371,7 +372,7 @@ class ContinuousControlPlane:
         config: Mapping[str, Any],
         *,
         authorization_checker: Callable[[WorkItem, str], bool] | None = None,
-    ) -> "ContinuousControlPlane":
+    ) -> ContinuousControlPlane:
         return cls(
             store,
             config.get("event_routes") or (),

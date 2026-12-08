@@ -1,9 +1,18 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
-from continuous_execution_kernel import ContinuousExecutionKernel, DurableWork, ExecutionState, ProviderReceipt
-from source_bound_authorization import AuthorizationScopeKind, AuthorizationScopeError, SourceBoundAuthorization
+from continuous_execution_kernel import (
+    ContinuousExecutionKernel,
+    DurableWork,
+    ExecutionState,
+    ProviderReceipt,
+)
+from source_bound_authorization import (
+    AuthorizationScopeError,
+    AuthorizationScopeKind,
+    SourceBoundAuthorization,
+)
 
 
 def _auth(**overrides):

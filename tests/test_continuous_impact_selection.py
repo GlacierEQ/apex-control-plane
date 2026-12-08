@@ -1,16 +1,17 @@
-import pytest
-from pathlib import Path
 import sys
+from pathlib import Path
+
+import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from continuous_impact_selection import (  # noqa: E402
+from continuous_impact_selection import (
     ContinuousImpactSelector,
+    ImpactAttempt,
     ImpactCandidate,
     ImpactSelectionViolation,
-    ImpactAttempt,
 )
 
 
@@ -305,6 +306,7 @@ def _guarded(
 def _attempt(candidate_id: str, *, method: str = "original",
              source: str = "source:version1", stage: str = "BLOCKED"):
     from hashlib import sha256
+
     from continuous_impact_selection import ImpactAttempt
     return ImpactAttempt(
         mission_sha256=sha256(b"continue mission").hexdigest(),
@@ -401,8 +403,6 @@ def test_forward_guard_all_blocked_does_not_claim_task_completion():
 
 
 def test_verified_outcomes_require_native_readback_not_artifact_claims():
-    from continuous_impact_selection import ImpactAttempt
-    from hashlib import sha256
     from dataclasses import replace
     basic = _attempt("done")
     invalid = replace(
@@ -461,7 +461,7 @@ def _learning_case():
 def test_verified_learning_requires_exact_source_bound_provider_outcome(tmp_path) -> None:
     selector, candidate, decision, attempt = _learning_case()
     from dataclasses import replace
-    from adaptive_intelligence import AdaptiveRanker
+
     learned = tmp_path / "compounding-model.json"
     # The same persistent state is shared with the next worker.
     first = ContinuousImpactSelector(model_state_path=learned)
@@ -552,7 +552,6 @@ def test_no_provider_proof_does_not_turn_boolean_success_into_training() -> None
 
 
 def test_readback_failure_must_not_change_persisted_learning_state(tmp_path) -> None:
-    from dataclasses import replace
     selector, candidate, decision, attempt = _learning_case()
     engine = ContinuousImpactSelector(model_state_path=tmp_path / "learning.json")
     initial = engine.engine.ranker.score(engine._to_adaptive(candidate)).score

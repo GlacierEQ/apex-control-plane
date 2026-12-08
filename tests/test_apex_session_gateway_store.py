@@ -1,7 +1,5 @@
 """Durable, cross-process admission-store regression for APEX model host."""
 
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import json
 import os
 import sqlite3
@@ -9,19 +7,27 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from src.apex_session_gateway import (
-    GatewayModelOutput, MemoryProposal, run_admitted_session,
+    ContextApplication,
+    GatewayModelOutput,
+    MemoryProposal,
+    Recovery,
+    run_admitted_session,
 )
 from src.apex_session_gateway_store import GatewayCheckpointStore, GatewayStoreDenied
-from src.apex_session_gateway import ContextApplication, Recovery
+
 try:
     from tests.test_apex_session_gateway import (
-        USER_MIDDLE, assertion,
+        USER_MIDDLE,
+        assertion,
     )
 except ModuleNotFoundError:
     from test_apex_session_gateway import (
-        USER_MIDDLE, assertion,
+        USER_MIDDLE,
+        assertion,
     )
 
 

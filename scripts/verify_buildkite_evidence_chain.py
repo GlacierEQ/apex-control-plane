@@ -101,7 +101,7 @@ def build_receipt(
         "build_id": args.build_id,
         "build_number": args.build_number,
         "pipeline": args.pipeline,
-        "generated_at": dt.datetime.now(dt.timezone.utc)
+        "generated_at": dt.datetime.now(dt.UTC)
         .replace(microsecond=0)
         .isoformat(),
         "verification_model": "step-scoped artifact download + build-scoped metadata + independent local SHA-256 readback",

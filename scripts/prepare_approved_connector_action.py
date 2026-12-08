@@ -8,19 +8,23 @@ load a credential, schedule work, or retain provider content.
 from __future__ import annotations
 
 import argparse
+import json
+import sys
+from collections.abc import Mapping
 from dataclasses import asdict
 from datetime import UTC, datetime
-import json
 from pathlib import Path
-import sys
-from typing import Any, Mapping
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from approved_operation_bridge import action_audit_scope, validate_approved_action_request
+from approved_operation_bridge import (
+    action_audit_scope,
+    validate_approved_action_request,
+)
 from approved_session_dispatch import build_approved_session_operation_plan
 from connector_receipts import ConnectorReceiptError, load_connector_catalog
 from direct_connector_runtime_contract import validate_connector_transport_admission

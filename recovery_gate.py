@@ -1,6 +1,7 @@
 """Fail-closed execution gate; planning never implies authorization."""
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class ExecutionRequest:
     plan_id: str

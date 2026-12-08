@@ -6,15 +6,19 @@ transplanted. Authority is attributable source evidence, not a fresh permission 
 """
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from hashlib import sha256
-import json
-from typing import Any, Mapping
+from typing import Any
 from uuid import uuid4
 
-from source_bound_authorization import SourceBoundAuthorization, authorize_constituent_action
+from source_bound_authorization import (
+    SourceBoundAuthorization,
+    authorize_constituent_action,
+)
 
 
 def _now() -> datetime:

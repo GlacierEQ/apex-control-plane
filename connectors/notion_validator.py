@@ -1,5 +1,9 @@
 """Notion connector validator — standalone module."""
-import os, json, urllib.request, urllib.error
+import json
+import os
+import urllib.error
+import urllib.request
+
 
 def validate(token: str = None) -> dict:
     token = token or os.environ.get("APEX_NOTION_TOKEN", "")

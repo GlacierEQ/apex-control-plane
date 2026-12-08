@@ -1,16 +1,22 @@
 from __future__ import annotations
+
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-import sys
+
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from continuous_control_plane import (
-    ContinuousControlPlane, ControlEvent, ExecutionReceipt,
-    JsonlControlStore, WorkState, load_continuous_control_config,
+    ContinuousControlPlane,
+    ControlEvent,
+    ExecutionReceipt,
+    JsonlControlStore,
+    WorkState,
+    load_continuous_control_config,
 )
 
 NOW = datetime(2026, 9, 3, 9, 15, tzinfo=UTC)
@@ -501,7 +507,6 @@ def test_execute_next_local_skips_external_writes_and_executes_local_work(tmp_pa
     seen = []
     def run(item):
         seen.append(item.work_id)
-        return None
 
     result = cp.execute_next_local(
         worker_id="local", capabilities=[external.capability, local.capability],

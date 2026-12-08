@@ -17,8 +17,8 @@ Verifier CLIs and pytest are excluded so enforcement code can be tested directly
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 _BOOT_UNRECOVERABLE_EXIT = 78
 
@@ -54,7 +54,10 @@ def _should_boot() -> bool:
 
 def _record_startup_uplift(exc: BaseException) -> None:
     """Persist exact recovery evidence without creating global execution authority."""
-    from startup_continuation import emit_startup_continuation, record_startup_continuation
+    from startup_continuation import (
+        emit_startup_continuation,
+        record_startup_continuation,
+    )
 
     payload = {
         "boot_status": "uplift_required",

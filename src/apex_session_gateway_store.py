@@ -10,18 +10,21 @@ distributed/remote workers require a shared transactional provider backend.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import asdict
 import json
 import os
-from pathlib import Path
 import sqlite3
 import stat
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from .apex_session_gateway import (
-    ContinuationEnvelope, GatewayDenied, MemoryProposal, SourceAssertion,
-    _envelope_digest, _snapshot,
+    ContinuationEnvelope,
+    GatewayDenied,
+    MemoryProposal,
+    SourceAssertion,
+    _envelope_digest,
+    _snapshot,
 )
 
 

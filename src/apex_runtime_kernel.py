@@ -14,18 +14,18 @@ Startup observer findings never veto kernel construction by themselves.
 """
 from __future__ import annotations
 
+import json
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 from hashlib import sha256
-import json
 from pathlib import Path
-import re
-from typing import Any, Mapping, Sequence
+from typing import Any
 from uuid import uuid4
 
 from notion_continuity_gate import get_in_process_notion_validation
-
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_POLICY_PATH = REPO_ROOT / "config" / "apex_runtime_policy.json"
@@ -186,8 +186,11 @@ class ApexRuntimeKernel:
             raise RuntimeViolation("mutation mode requires action_scope=internal or external")
 
         authority_ref = _optional_receipt_ref(operator_authorization_ref)
-        if task_mode is TaskMode.MUTATION and _is_destructive_operation(operation):
-            if authority_ref is None:
+        if (
+            task_mode is TaskMode.MUTATION
+            and _is_destructive_operation(operation)
+            and authority_ref is None
+        ):
                 raise RuntimeViolation(
                     "destructive or irreversible mutation requires scoped operator authority reference"
                 )

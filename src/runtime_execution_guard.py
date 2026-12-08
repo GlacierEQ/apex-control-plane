@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 EXIT_BOOT_BLOCKED = 78  # retained for compatibility with historical callers
 

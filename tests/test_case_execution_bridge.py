@@ -1,11 +1,17 @@
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from case_execution_bridge import decide, make_case_execution_event, parse_outbound_ledger, validate_transition
+from case_execution_bridge import (
+    decide,
+    make_case_execution_event,
+    parse_outbound_ledger,
+    validate_transition,
+)
 
 NOW = datetime(2026, 9, 3, 10, 0, tzinfo=UTC)
 

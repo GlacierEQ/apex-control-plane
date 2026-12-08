@@ -8,11 +8,15 @@ envelope; verification/readback remains evidence, never permission.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any
 
-from source_bound_authorization import SourceBoundAuthorization, authorize_constituent_action
+from source_bound_authorization import (
+    SourceBoundAuthorization,
+    authorize_constituent_action,
+)
 
 BACKEND_PROJECT_REF = "dyhprklicgewmrimecey"
 DOMAIN_PROJECT_REF = "kjebemdgvjvuutzvhbtp"

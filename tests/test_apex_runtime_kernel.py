@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
-import sys
 
 import pytest
 
@@ -20,7 +20,6 @@ from apex_runtime_kernel import (
     create_verified_runtime_kernel,
     load_runtime_policy,
 )
-
 
 # 2026-10-23 eradication: only the notion-continuity observer survives; the
 # boot/fidelity/startup getters came from the removed apparatus.

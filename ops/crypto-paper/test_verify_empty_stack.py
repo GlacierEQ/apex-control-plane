@@ -7,7 +7,6 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-
 SCRIPT = Path(__file__).with_name("verify-empty-stack.py")
 SPEC = importlib.util.spec_from_file_location("empty_stack_verifier", SCRIPT)
 VERIFIER = importlib.util.module_from_spec(SPEC)

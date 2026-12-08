@@ -6,9 +6,10 @@ new per-operation Operator approval.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any
 
 from approved_operation_bridge import (
     ApprovedConnectorAction,

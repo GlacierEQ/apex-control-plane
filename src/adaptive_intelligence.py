@@ -12,17 +12,16 @@ mutation interlocks remain controlling.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from contextlib import contextmanager
-import os
-import tempfile
-from datetime import datetime, timezone
 import json
 import math
+import os
+import tempfile
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from typing import Callable, Iterable, Mapping, Sequence
-
 
 DEFAULT_WEIGHTS: dict[str, float] = {
     "semantic_relevance": 1.30,
@@ -186,7 +185,7 @@ class AdaptiveRanker:
         }
 
     @classmethod
-    def from_state(cls, state: Mapping[str, object]) -> "AdaptiveRanker":
+    def from_state(cls, state: Mapping[str, object]) -> AdaptiveRanker:
         return cls(
             weights={
                 str(key): float(value)
@@ -428,7 +427,7 @@ class AdaptiveIntelligenceEngine:
             reason=reason,
             prediction_before=before,
             prediction_after=after,
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             metadata=dict(metadata or {}),
         )
         if append_feedback:

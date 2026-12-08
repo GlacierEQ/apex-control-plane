@@ -8,23 +8,23 @@ as a library behind that boundary rather than executed directly.
 """
 from __future__ import annotations
 
+import json
+import os
+import stat
+import sys
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
+
 from continuous_control_plane import (
     ContinuousControlPlane,
-    ControlEvent,
+    ControlEvent,  # noqa: F401
     ExecutionReceipt,
     JsonlControlStore,
     WorkItem,
     WorkState,
     load_continuous_control_config,
 )
-import json
-from hashlib import sha256
-import os
-from pathlib import Path
-import runpy
-import stat
-import sys
-from typing import Any
 
 
 def _require_completed_startup_validations(
@@ -67,7 +67,7 @@ def _validate_explicit_boot_receipt_syntax() -> None:
     except json.JSONDecodeError as exc:
         raise ValueError(f"CASEY_BOOT_RECEIPT_JSON is invalid: {exc}") from exc
     if not isinstance(payload, dict):
-        raise ValueError("CASEY_BOOT_RECEIPT_JSON must contain an object")
+        raise ValueError("CASEY_BOOT_RECEIPT_JSON must contain an object")  # noqa: TRY004
 
 
 if __name__ == "__main__":
@@ -285,4 +285,4 @@ if __name__ == "__main__":
         raise SystemExit(2)
 
 else:
-    from control_plane_runtime import *  # noqa: F401,F403
+    from control_plane_runtime import *

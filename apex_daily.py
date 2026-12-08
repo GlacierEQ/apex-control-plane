@@ -5,13 +5,12 @@ Scan -> Validate -> Rank -> Log -> Emit Action Queue
 Runs autonomously via GitHub Actions — no human approval needed per run.
 """
 
-import os
-import json
 import datetime
-import urllib.request
+import json
+import os
 import urllib.error
-from dataclasses import dataclass, asdict, field
-from typing import List
+import urllib.request
+from dataclasses import asdict, dataclass, field
 
 GITHUB_TOKEN = os.environ.get("APEX_GITHUB_TOKEN", os.environ.get("GITHUB_TOKEN", ""))
 NOTION_TOKEN = os.environ.get("APEX_NOTION_TOKEN", os.environ.get("NOTION_TOKEN", ""))
@@ -34,8 +33,8 @@ class Finding:
 class AuditRun:
     timestamp: str
     run_number: int
-    findings: List[dict] = field(default_factory=list)
-    connectors_validated: List[dict] = field(default_factory=list)
+    findings: list[dict] = field(default_factory=list)
+    connectors_validated: list[dict] = field(default_factory=list)
     action_queue: dict = field(default_factory=lambda: {
         "immediate": [], "strategic": [], "blocked": []
     })
@@ -43,7 +42,7 @@ class AuditRun:
 
 
 def now_iso():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+    return datetime.datetime.now(datetime.UTC).isoformat()
 
 
 # ── Connector Validators ──────────────────────────────────────────────────────
@@ -132,7 +131,7 @@ def scan_repos_for_issues():
 
 # ── Finding Engine ────────────────────────────────────────────────────────────
 
-def generate_findings(connector_results) -> List[Finding]:
+def generate_findings(connector_results) -> list[Finding]:
     findings = []
     for c in connector_results:
         if c["state"] == "declared":
@@ -152,7 +151,7 @@ def generate_findings(connector_results) -> List[Finding]:
     return sorted(findings, key=lambda f: PRIORITY_ORDER.get(f.severity, 9))
 
 
-def build_action_queue(findings: List[Finding]) -> dict:
+def build_action_queue(findings: list[Finding]) -> dict:
     q = {"immediate": [], "strategic": [], "blocked": []}
     for f in findings:
         if f.severity == "P0":
@@ -209,7 +208,7 @@ def run_daily_audit():
 
     # Step 3: Build action queue
     queue = build_action_queue(all_findings)
-    print(f"\nACTION QUEUE:")
+    print("\nACTION QUEUE:")
     for bucket, items in queue.items():
         if items:
             print(f"  {bucket.upper()}:")

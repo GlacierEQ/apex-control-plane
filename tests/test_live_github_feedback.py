@@ -119,7 +119,6 @@ def test_cross_run_new_commit_builds_on_prior_learning(tmp_path, monkeypatch):
 
 def test_bad_cached_checkpoint_is_not_silently_accepted(tmp_path, monkeypatch):
     monkeypatch.setattr(bridge, "github_get", lambda _repo, resource, _token: _fake_github(resource))
-    from src.continuous_impact_selection import ContinuousImpactSelector
     model = tmp_path / "model.json"
     checkpoint = tmp_path / "github-feedback-checkpoint.json"
     checkpoint.write_text('{"schema_version":1,"applied_commits":["bad"]}')

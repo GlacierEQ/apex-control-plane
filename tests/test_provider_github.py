@@ -1,9 +1,9 @@
 """Provider adapter behavior using an in-process GitHub API double."""
 import base64
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]

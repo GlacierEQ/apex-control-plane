@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+
 class BootError(RuntimeError):
     """Validation error raised by this module's model checks.
 

@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -142,7 +142,7 @@ def build_receipt(policy_path: Path, pipeline_path: Path, results: list[Validati
         "status": "PASS" if passed else "FAIL",
         "scope": "repository_contract_only",
         "live_buildkite_state_verified": False,
-        "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "generated_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "policy": {"path": str(policy_path.relative_to(ROOT)), "sha256": sha256(policy_path)},
         "pipeline": {"path": str(pipeline_path.relative_to(ROOT)), "sha256": sha256(pipeline_path)},
         "checks": [{"name": item.name, "passed": item.passed, "detail": item.detail} for item in results],

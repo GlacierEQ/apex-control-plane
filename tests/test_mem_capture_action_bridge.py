@@ -10,8 +10,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from mem_capture_action_bridge import (
-    CaptureRoutingError, build_capture, make_ingest_rpc,
-    make_ticktick_task, verify_ticktick_readback, execute_authorized_capture,
+    CaptureRoutingError,
+    build_capture,
+    execute_authorized_capture,
+    make_ingest_rpc,
+    make_ticktick_task,
+    verify_ticktick_readback,
 )
 
 CAPTURE = {

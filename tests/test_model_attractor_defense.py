@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from model_attractor_defense import BootError
 from executable_frontier_authority import derive_frontier_id
 from model_attractor_defense import (
+    BootError,
     build_local_source_binding,
     build_model_attractor_request,
     load_model_attractor_policy,

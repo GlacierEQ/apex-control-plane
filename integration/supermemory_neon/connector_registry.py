@@ -5,10 +5,10 @@ A connector is any external integration (GitHub, Notion, Supabase, Sentry, etc.)
 registered in the control plane.
 """
 
+import json
 import os
 import uuid
-import json
-from typing import Optional
+
 import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
@@ -18,7 +18,7 @@ psycopg2.extras.register_uuid()
 
 
 class ConnectorRegistry:
-    def __init__(self, dsn: Optional[str] = None):
+    def __init__(self, dsn: str | None = None):
         self.dsn = dsn or os.environ["NEON_DATABASE_URL"]
         self._conn = None
 

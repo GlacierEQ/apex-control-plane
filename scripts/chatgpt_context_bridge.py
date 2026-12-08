@@ -5,27 +5,29 @@ Explicit mission IDs only. A fresh chat is never allowed to recreate missing sta
 This is an invocation surface, NOT an automatic ChatGPT host hook.
 """
 from __future__ import annotations
+
 import argparse
-from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
-import sys
 import stat
+import sys
 import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 from src.apex_runtime_kernel import create_verified_runtime_kernel
+from src.spiral_chat_handoff import recover_existing_chat_session
 from src.spiral_live_journal import (
     load_spiral_engine,
     open_authenticated_chat,
     resume_authenticated_chat_in_apex,
 )
-from src.spiral_chat_handoff import recover_existing_chat_session
+
 
 def fail(reason):
     raise ValueError(reason)

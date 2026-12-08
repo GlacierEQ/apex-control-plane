@@ -7,10 +7,16 @@ import hashlib
 import unittest
 
 from src.apex_session_gateway import (
-    GatewayDenied, OriginRecord, SourceAssertion, MemoryProposal,
-    GatewayModelOutput, ContinuationEnvelope, run_admitted_session,
+    ContextApplication,
+    ContinuationEnvelope,
+    GatewayDenied,
+    GatewayModelOutput,
+    MemoryProposal,
+    OriginRecord,
+    Recovery,
+    SourceAssertion,
+    run_admitted_session,
 )
-from src.apex_session_gateway import ContextApplication, Recovery
 
 
 class ExistingJournal:
@@ -21,7 +27,6 @@ class ExistingJournal:
 
 class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
-    pass
 
 
 USER_MIDDLE = "Correcting the record: I did not instruct the assistant to compromise ATS."

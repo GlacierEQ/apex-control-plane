@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-import sys
 
 import pytest
 
@@ -24,7 +24,6 @@ from approved_session_dispatch import (
 )
 from connector_receipts import load_connector_catalog
 from control_plane_runtime import CaseBrainOrchestrator, Producer
-
 
 CATALOG_PATH = ROOT / "config" / "apex_connector_catalog.json"
 NOW = datetime(2026, 8, 22, 12, 0, tzinfo=UTC)

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import NoReturn
 
 _BOOT_BLOCKED_EXIT = 78
@@ -80,10 +80,11 @@ def _fail_closed(exc: Exception) -> NoReturn:
 if _should_boot():
     try:
         from apex_enforced_startup import automatic_apex_enforced_startup
-        from notion_continuity_gate import automatic_notion_continuity_preflight
         from operator_fidelity_lock import automatic_operator_fidelity_lock
         from operator_fidelity_preflight import automatic_operator_fidelity_preflight
         from prime_directive_boot import automatic_prime_directive_boot
+
+        from notion_continuity_gate import automatic_notion_continuity_preflight
 
         automatic_notion_continuity_preflight()
         automatic_prime_directive_boot()

@@ -1,6 +1,8 @@
 """Regression: a correct paraphrase cannot stand in for performed mission work."""
 import unittest
-from src.mission_fidelity_admission import assess_mission_fidelity, FidelityViolation
+
+from src.mission_fidelity_admission import FidelityViolation, assess_mission_fidelity
+
 
 class MissionFidelityTests(unittest.TestCase):
     def test_rejects_sample_for_full_historical_audit(self):

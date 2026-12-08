@@ -1,13 +1,13 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from continuous_impact_selection import ContinuousImpactSelector, ImpactCandidate  # noqa: E402
-from prosecution_pressure import (  # noqa: E402
+from continuous_impact_selection import ContinuousImpactSelector, ImpactCandidate
+from prosecution_pressure import (
     ProsecutionLevel,
     ProsecutionSignal,
     assess_prosecution_pressure,

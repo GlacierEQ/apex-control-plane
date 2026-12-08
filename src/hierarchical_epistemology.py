@@ -6,9 +6,10 @@ Resources and strategy are adaptive; claim promotion remains receipt-bound.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Mapping
+from typing import Any
 
 
 class EpistemicLevel(str, Enum):
@@ -62,7 +63,7 @@ class Claim:
     provenance: str
     receipt: str | None = None
 
-    def promote(self, target: ClaimState, *, receipt: str) -> "Claim":
+    def promote(self, target: ClaimState, *, receipt: str) -> Claim:
         required = _TRANSITION_RECEIPT.get((self.state, target))
         if required is None:
             raise ValueError(f"unauthorized claim transition: {self.state}->{target}")

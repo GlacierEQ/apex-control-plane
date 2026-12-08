@@ -4,10 +4,12 @@ Write authority is the supplied GitHub token's permissions. Completion requires
 independent readback from GitHub; no secrets are written into code or receipts.
 """
 from __future__ import annotations
+
 import base64
 import json
 import re
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen

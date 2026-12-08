@@ -1,6 +1,6 @@
-from pathlib import Path
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -8,13 +8,12 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from impact_bound_generation import (  # noqa: E402
+from continuous_impact_selection import ImpactAttempt
+from impact_bound_generation import (
+    IMPACT_FEATURE_NAMES,
     ImpactBoundGenerationHost,
     ImpactBoundGenerationViolation,
-    IMPACT_FEATURE_NAMES,
 )
-from continuous_impact_selection import ImpactAttempt  # noqa: E402
-
 
 BOUND_CLASS = "repair_runtime_selection"
 

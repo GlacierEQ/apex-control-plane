@@ -1,5 +1,8 @@
 """Mastermind Sidecar — apex-control-plane"""
-import json, time
+import json
+import time
+
+
 class MastermindSidecar:
     def __init__(self, repo_name: str = "apex-control-plane"):
         self.repo_name = repo_name

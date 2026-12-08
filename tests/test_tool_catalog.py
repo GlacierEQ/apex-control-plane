@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -118,6 +118,7 @@ def test_symlinked_root_does_not_duplicate_same_capability(tmp_path):
 
 def test_cli_json_selection_and_fail_closed(tmp_path, capsys):
     import json
+
     from tool_catalog import main
 
     skills = tmp_path / "skills"

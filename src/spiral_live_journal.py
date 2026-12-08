@@ -11,14 +11,15 @@ into native ChatGPT conversations.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-from pathlib import Path
-from threading import RLock
-from typing import Any, Iterator, Sequence
 import importlib.util
 import os
 import stat
 import sys
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from threading import RLock
+from typing import Any
 
 try:
     import fcntl
@@ -27,11 +28,15 @@ except ImportError:  # fail closed if safe shared file locks unavailable
 
 try:
     from .spiral_chat_handoff import (
-        ChatRecovery, apply_recovery_to_apex, recover_existing_chat_session,
+        ChatRecovery,
+        apply_recovery_to_apex,
+        recover_existing_chat_session,
     )
 except ImportError:  # existing PYTHONPATH=src legacy module import
     from spiral_chat_handoff import (
-        ChatRecovery, apply_recovery_to_apex, recover_existing_chat_session,
+        ChatRecovery,
+        apply_recovery_to_apex,
+        recover_existing_chat_session,
     )
 
 
@@ -293,11 +298,15 @@ def execute_recovered_capture_in_apex(
     """
     try:
         from .mem_capture_action_bridge import (
-            build_capture, execute_authorized_capture, verify_ticktick_readback,
+            build_capture,
+            execute_authorized_capture,
+            verify_ticktick_readback,
         )
     except ImportError:
         from mem_capture_action_bridge import (
-            build_capture, execute_authorized_capture, verify_ticktick_readback,
+            build_capture,
+            execute_authorized_capture,
+            verify_ticktick_readback,
         )
     item = build_capture(capture)
     if not recovery.mission_id or not recovery.source_ref:
@@ -434,7 +443,7 @@ def execute_recovered_capture_in_apex(
             "apex_phase": final.phase,
             "mission_complete": False,
         }
-    except Exception as exc:
+    except Exception:
         if kernel.phase.value not in {"blocked", "complete"}:
             kernel.block(
                 "native capture route requires reconciliation",

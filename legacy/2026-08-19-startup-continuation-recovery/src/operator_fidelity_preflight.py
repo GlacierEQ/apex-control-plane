@@ -17,9 +17,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from anti_minimization_compiler import inspect_execution_text, supported_rule_codes
 from auto_boot import EXIT_BOOT_BLOCKED, BootError
 from prime_directive_boot import receipt_from_environment
+
+from anti_minimization_compiler import inspect_execution_text, supported_rule_codes
 
 DEFAULT_POLICY_PATH = (
     Path(__file__).resolve().parents[1] / "config" / "operator_fidelity_runtime_policy.json"

@@ -12,11 +12,11 @@ For each active connector:
 At the end of the run, pushes a daily audit summary to Supermemory.
 """
 
-import os
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from connector_registry import ConnectorRegistry
-from memory import push_connector_summary, push_audit_summary
+from memory import push_audit_summary, push_connector_summary
 
 
 def check_connector_health(connector: dict) -> dict:
@@ -53,7 +53,7 @@ def check_connector_health(connector: dict) -> dict:
 def run_audit():
     registry = ConnectorRegistry()
     connectors = registry.list_active()
-    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    date_str = datetime.now(UTC).strftime("%Y-%m-%d")
     results = []
 
     print(f"[audit] Starting daily audit for {date_str} — {len(connectors)} connectors")

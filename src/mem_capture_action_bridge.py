@@ -5,14 +5,14 @@ validation, permission, reservation, native action, readback and Spiral journali
 """
 from __future__ import annotations
 
+import json
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from hashlib import sha256
-import json
-import re
-from typing import Any, Mapping
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
 
 SCHEMA = "glaciereq.mem-capture-action/1.0"
 WEEKDAYS = {name.lower(): index for index, name in enumerate((

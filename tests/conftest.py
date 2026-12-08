@@ -92,6 +92,7 @@ def _arm_strict_frontier_for_legacy_strong_boot_tests(request, monkeypatch):
         return
 
     import apex_strong_boot as boot
+
     from executable_frontier_authority import FrontierAuthorizationResult
 
     monkeypatch.setattr(

@@ -9,11 +9,12 @@ cannot invoke providers and cannot execute an external action.
 from __future__ import annotations
 
 import argparse
-from datetime import UTC, datetime
 import json
-from pathlib import Path
 import sys
-from typing import Any, Mapping
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -22,7 +23,11 @@ if str(SRC) not in sys.path:
 
 from authenticated_session_bridge import ProviderObservation, build_read_receipt
 from connector_bridge_contract import build_read_request
-from connector_receipts import ConnectorReceiptError, canonical_json, load_connector_catalog
+from connector_receipts import (
+    ConnectorReceiptError,
+    canonical_json,
+    load_connector_catalog,
+)
 from control_plane_runtime import CaseBrainOrchestrator, Producer, to_jsonable
 from direct_connector_runtime_contract import validate_connector_transport_admission
 

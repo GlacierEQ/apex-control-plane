@@ -1,11 +1,11 @@
 """Real-upstream CLI contract tests; never require provider credentials."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "chatgpt_context_bridge.py"

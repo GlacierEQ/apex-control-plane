@@ -11,7 +11,6 @@ from legal_case_control_plane import (
     validate_case_policy,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 

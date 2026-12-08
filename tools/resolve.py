@@ -161,7 +161,7 @@ def main(argv) -> int:
         return 1 if (missing or unresolved_vars) else 0
 
     print("=" * 74)
-    print(f"  UNIVERSAL CONTROL PLANE — resolution report")
+    print("  UNIVERSAL CONTROL PLANE — resolution report")
     print(f"  device      : {name}")
     print(f"  registry    : {len(files)} config files")
     print(f"  references  : {len(refs)} path variables")

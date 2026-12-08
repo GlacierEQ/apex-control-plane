@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 from contextlib import nullcontext
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -21,8 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.continuous_impact_selection import (  # noqa: E402
-    ContinuousImpactSelector, ImpactAttempt, ImpactCandidate,
+from src.continuous_impact_selection import (
+    ContinuousImpactSelector,
+    ImpactAttempt,
+    ImpactCandidate,
 )
 
 

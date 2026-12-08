@@ -1,8 +1,8 @@
 import pytest
 
 from evidence_location_history import (
-    LocatorObservation,
     LocationContinuityError,
+    LocatorObservation,
     build_locator_transition,
     classify_transition,
     continuity_match,

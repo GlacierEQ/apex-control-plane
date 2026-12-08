@@ -3,7 +3,10 @@ from __future__ import annotations
 import hashlib
 import json
 
-from executable_frontier_authority import derive_frontier_id, validate_executable_frontier_authority
+from executable_frontier_authority import (
+    derive_frontier_id,
+    validate_executable_frontier_authority,
+)
 from execution_evidence_authority import derive_execution_claim_id
 
 

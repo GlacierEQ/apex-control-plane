@@ -5,6 +5,7 @@ the truth of a provider receipt or install itself in the ChatGPT host.
 """
 from __future__ import annotations
 
+
 class FidelityViolation(ValueError):
     pass
 

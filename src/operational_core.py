@@ -7,19 +7,20 @@ operations can be replayed after a confirmed missing effect.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import sqlite3
 import tempfile
-from typing import Any, Callable, Mapping, Protocol
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+from typing import Any, Protocol
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _json(value: Any) -> str:
@@ -95,7 +96,7 @@ class OperationalCore:
     def close(self) -> None:
         self.db.close()
 
-    def __enter__(self) -> "OperationalCore":
+    def __enter__(self) -> OperationalCore:
         return self
 
     def __exit__(self, *args: object) -> None:

@@ -7,11 +7,12 @@ and material/destructive deltas before execution.
 """
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from hashlib import sha256
-import json
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 
 class AuthorizationScopeError(ValueError):

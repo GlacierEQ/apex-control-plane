@@ -5,10 +5,11 @@ import json
 import mimetypes
 import os
 import uuid
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, BinaryIO, Iterable
+from typing import Any, BinaryIO
 
 EVIDENCE_NAMESPACE = uuid.UUID("c5ae4e61-50b9-4b42-bd13-9e12b5c7b48a")
 ACQUISITION_NAMESPACE = uuid.UUID("6404bc0d-d92a-4a7e-9c52-1f0db26d446e")
@@ -28,7 +29,7 @@ class IntegrityError(RuntimeError):
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def canonical_json(value: Any) -> str:
@@ -119,7 +120,7 @@ class AcquisitionReceipt:
     verified: bool
 
     @classmethod
-    def from_paths(cls, *, evidence_id: str, source_path: str | os.PathLike[str], destination_path: str | os.PathLike[str], method: str, tool_name: str, tool_version: str) -> "AcquisitionReceipt":
+    def from_paths(cls, *, evidence_id: str, source_path: str | os.PathLike[str], destination_path: str | os.PathLike[str], method: str, tool_name: str, tool_version: str) -> AcquisitionReceipt:
         source = Path(source_path)
         destination = Path(destination_path)
         source_hash = sha256_file(source)
@@ -147,7 +148,7 @@ class DerivativeReceipt:
     label: str = "DERIVATIVE FOR REVIEW"
 
     @classmethod
-    def register(cls, *, evidence_id: str, transformation_type: str, recipe: dict[str, Any], input_path: str | os.PathLike[str], output_path: str | os.PathLike[str], tool_name: str, tool_version: str) -> "DerivativeReceipt":
+    def register(cls, *, evidence_id: str, transformation_type: str, recipe: dict[str, Any], input_path: str | os.PathLike[str], output_path: str | os.PathLike[str], tool_name: str, tool_version: str) -> DerivativeReceipt:
         r_hash = recipe_hash(recipe)
         input_hash = sha256_file(input_path)
         output_hash = sha256_file(output_path)

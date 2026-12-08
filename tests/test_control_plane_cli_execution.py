@@ -60,8 +60,11 @@ def test_control_plane_propagates_real_process_failure() -> None:
 def test_cli_dequeues_real_work_and_runs_supplied_command(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        load_continuous_control_config, WorkState,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     cp = ContinuousControlPlane.from_config(
@@ -108,8 +111,11 @@ def test_cli_with_no_queued_local_work_is_idle_not_fabricated_success(tmp_path: 
 def test_cli_verified_artifact_closes_work_in_one_execution(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        WorkState, load_continuous_control_config,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -142,8 +148,11 @@ def test_cli_verified_artifact_closes_work_in_one_execution(tmp_path: Path) -> N
 def test_cli_missing_artifact_does_not_claim_complete(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        WorkState, load_continuous_control_config,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -170,8 +179,11 @@ def test_cli_preexisting_unchanged_artifact_is_not_current_run_proof(tmp_path: P
     """A successful no-op command must not promote a stale artifact to verified."""
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        WorkState, load_continuous_control_config,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -201,8 +213,11 @@ def test_cli_rewritten_existing_artifact_can_verify_current_run(tmp_path: Path) 
     import time
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        WorkState, load_continuous_control_config,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -233,8 +248,12 @@ def test_cli_prior_verification_receipt_does_not_verify_later_unrelated_executio
     """Required kinds must be present in the current attempt, not merely historical."""
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, ExecutionReceipt,
-        JsonlControlStore, WorkState, load_continuous_control_config,
+        ContinuousControlPlane,
+        ControlEvent,
+        ExecutionReceipt,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -263,8 +282,11 @@ def test_cli_prior_verification_receipt_does_not_verify_later_unrelated_executio
 def test_cli_symlink_target_is_not_accepted_as_artifact_readback(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        WorkState, load_continuous_control_config,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -293,7 +315,9 @@ def test_queued_local_verified_file_proves_work_item_not_entire_mission(tmp_path
     """A true local success must still not claim full mission completion."""
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
         load_continuous_control_config,
     )
     store_path = tmp_path / "queue"
@@ -331,8 +355,11 @@ def test_cli_invalid_command_never_reports_success() -> None:
 def test_cli_drain_local_attempts_every_independent_work_and_verifies_all(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        load_continuous_control_config, WorkState,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     queue = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")
@@ -369,8 +396,11 @@ def test_cli_drain_local_attempts_every_independent_work_and_verifies_all(tmp_pa
 def test_single_item_cli_does_not_exit_green_with_another_local_item_queued(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from continuous_control_plane import (
-        ContinuousControlPlane, ControlEvent, JsonlControlStore,
-        load_continuous_control_config, WorkState,
+        ContinuousControlPlane,
+        ControlEvent,
+        JsonlControlStore,
+        WorkState,
+        load_continuous_control_config,
     )
     queue = tmp_path / "queue"
     config = load_continuous_control_config(ROOT / "config" / "continuous_control_plane.json")

@@ -1,6 +1,9 @@
 from __future__ import annotations
-import importlib.util, sys
+
+import importlib.util
+import sys
 from pathlib import Path
+
 ROOT=Path(__file__).resolve().parents[1]
 p=ROOT/'scripts/buildkite_master_inventory.py'; s=importlib.util.spec_from_file_location('bmi',p); m=importlib.util.module_from_spec(s); sys.modules[s.name]=m; s.loader.exec_module(m)
 

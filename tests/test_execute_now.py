@@ -2,13 +2,19 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-from src.execute_now import Action, DirectExecutor, Step, ReconciliationRequired, ExecutionDenied
+from src.execute_now import (
+    Action,
+    DirectExecutor,
+    ExecutionDenied,
+    ReconciliationRequired,
+    Step,
+)
 
 
 def test_internal_action_executes_without_boot_receipt_or_provider(tmp_path):

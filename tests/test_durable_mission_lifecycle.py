@@ -1,6 +1,10 @@
 import pytest
 
-from src.durable_mission_lifecycle import ContextSnapshot, DurableMissionLifecycle, MissionStage
+from src.durable_mission_lifecycle import (
+    ContextSnapshot,
+    DurableMissionLifecycle,
+    MissionStage,
+)
 
 
 def hydrated() -> DurableMissionLifecycle:

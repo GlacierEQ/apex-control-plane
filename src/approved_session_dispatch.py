@@ -6,9 +6,10 @@ action directly, then submits digest-only execution and readback observations.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Any, Mapping
+from typing import Any
 
 from approved_operation_bridge import ApprovedConnectorAction
 from authorization_compat import validate_authorized_action_request

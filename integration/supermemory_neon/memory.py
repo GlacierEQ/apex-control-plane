@@ -5,13 +5,13 @@ Keep in sync or extract to a shared package.
 """
 
 import os
-from typing import Optional
-from supermemory import Supermemory
+
 from dotenv import load_dotenv
+from supermemory import Supermemory
 
 load_dotenv()
 
-_client: Optional[Supermemory] = None
+_client: Supermemory | None = None
 
 
 def get_client() -> Supermemory:

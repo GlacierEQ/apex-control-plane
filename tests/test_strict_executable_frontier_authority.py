@@ -5,7 +5,9 @@ import json
 from unittest.mock import patch
 
 from executable_frontier_authority import FrontierAuthorizationResult
-from strict_executable_frontier_authority import validate_strict_executable_frontier_authority
+from strict_executable_frontier_authority import (
+    validate_strict_executable_frontier_authority,
+)
 from verifier_execution_authority import derive_verifier_execution_claim_id
 from verifier_identity_authority import derive_content_addressed_verifier_ref
 

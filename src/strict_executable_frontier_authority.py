@@ -12,8 +12,8 @@ verifier implementation actually ran.
 
 from __future__ import annotations
 
-from copy import deepcopy
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import Any
 
 from executable_frontier_authority import (
@@ -21,7 +21,9 @@ from executable_frontier_authority import (
     SourceResolver,
     validate_executable_frontier_authority,
 )
-from material_input_collector_authority import validate_material_input_collector_authority
+from material_input_collector_authority import (
+    validate_material_input_collector_authority,
+)
 from runtime_dependency_discovery import discover_execution_dependencies
 from verifier_execution_authority import validate_verifier_execution_authority
 from verifier_identity_authority import validate_verifier_identity_authority

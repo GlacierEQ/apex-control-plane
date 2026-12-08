@@ -7,17 +7,20 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from apex_runtime_kernel import create_verified_runtime_kernel
 from spiral_live_journal import (
-    open_authenticated_chat, resume_authenticated_chat_in_apex,
-    SpiralChatAdmissionError, load_spiral_engine, execute_recovered_capture_in_apex,
+    SpiralChatAdmissionError,
+    execute_recovered_capture_in_apex,
+    load_spiral_engine,
+    open_authenticated_chat,
+    resume_authenticated_chat_in_apex,
 )
 
 SOURCE_ROOT = os.environ.get("SPIRAL_REAL_SOURCE_ROOT", "")

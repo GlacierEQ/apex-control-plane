@@ -1,6 +1,6 @@
 from src.verified_changeset import (
-    VerifiedOperation,
     VerificationFailure,
+    VerifiedOperation,
     apply_with_verified_readback,
     verify_expected_state,
 )

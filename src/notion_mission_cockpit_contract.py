@@ -8,8 +8,9 @@ provider-operation plan only; it does not call Notion or claim provider state.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 
 class CockpitContractError(RuntimeError):

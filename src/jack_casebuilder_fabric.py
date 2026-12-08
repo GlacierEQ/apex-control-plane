@@ -7,16 +7,25 @@ the current APEX continuous-impact selector.
 """
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
-import json
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 try:
-    from .continuous_impact_selection import ContinuousImpactSelector, ImpactCandidate, ImpactDecision
+    from .continuous_impact_selection import (
+        ContinuousImpactSelector,
+        ImpactCandidate,
+        ImpactDecision,
+    )
 except ImportError:
-    from continuous_impact_selection import ContinuousImpactSelector, ImpactCandidate, ImpactDecision
+    from continuous_impact_selection import (
+        ContinuousImpactSelector,
+        ImpactCandidate,
+        ImpactDecision,
+    )
 
 FABRIC_VERSION = "glaciereq.jack-fabric/2.1"
 PROJECTION_ROLES = {

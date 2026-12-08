@@ -8,7 +8,8 @@ import unittest
 
 from src.apex_session_gateway import ContextApplication, GatewayDenied, Recovery
 from src.connector_mission_router import (
-    ConnectorCapability, dispatch_recovered_once,
+    ConnectorCapability,
+    dispatch_recovered_once,
 )
 
 

@@ -9,13 +9,14 @@ transactional provider backend (e.g. an existing APEX database), not private cop
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-from datetime import datetime, timezone
 import hashlib
 import json
-from pathlib import Path
 import sqlite3
-from typing import Callable, Mapping, Any
+from collections.abc import Callable, Mapping
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 
 class ResumeError(ValueError):
@@ -130,7 +131,7 @@ class MissionCheckpointStore:
     @staticmethod
     def _event(c, mission_id: str, task_id: str | None, event: str, details: Mapping[str, Any]):
         c.execute("INSERT INTO events(mission_id,task_id,event,details_json,observed_at) VALUES (?,?,?,?,?)",
-                  (mission_id, task_id, event, _canonical(details), datetime.now(timezone.utc).isoformat()))
+                  (mission_id, task_id, event, _canonical(details), datetime.now(UTC).isoformat()))
 
     def initialize(self, *, mission_id: str, operator_objective: str,
                    desired_outcome: str, tasks: list[Mapping[str, Any]]) -> None:
@@ -364,7 +365,7 @@ class MissionCheckpointStore:
                 "INSERT OR IGNORE INTO connector_effect_reservations "
                 "(operation_key,mission_id,provider,action,reserved_at) VALUES (?,?,?,?,?)",
                 (operation_key,mission,parts[1],parts[2],
-                 datetime.now(timezone.utc).isoformat())
+                 datetime.now(UTC).isoformat())
             )
             return row.rowcount == 1
 

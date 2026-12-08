@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from execution_evidence_authority import EvidenceResolver, validate_execution_evidence
 from jack_relentless_gate import validate_receipt
+
+from execution_evidence_authority import EvidenceResolver, validate_execution_evidence
 
 
 def validate_provider_verified_receipt(

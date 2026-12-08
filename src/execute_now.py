@@ -7,15 +7,16 @@ SQLite makes reservations durable; a possible side effect is never blindly repla
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass, replace
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
 import tempfile
-from typing import Any, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
 
 
 class ExecutionDenied(RuntimeError):

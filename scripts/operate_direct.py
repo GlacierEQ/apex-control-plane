@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Execute explicitly requested local effects without legacy startup gates."""
 from __future__ import annotations
+
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from operational_core import FileWriteAdapter, OperationalCore

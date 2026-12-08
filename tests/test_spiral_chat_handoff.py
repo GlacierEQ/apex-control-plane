@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from spiral_chat_handoff import recover_existing_chat_session, apply_recovery_to_apex
+from spiral_chat_handoff import apply_recovery_to_apex, recover_existing_chat_session
 
 
 class FakeJournal:

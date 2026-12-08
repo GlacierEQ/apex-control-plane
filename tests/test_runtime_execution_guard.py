@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import runtime_execution_guard as guard
 from runtime_execution_guard import (

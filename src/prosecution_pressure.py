@@ -11,9 +11,10 @@ in this module grants authority or asserts guilt.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Mapping
+from typing import Any
 
 
 class ProsecutionLevel(str, Enum):

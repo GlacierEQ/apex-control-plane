@@ -1,5 +1,8 @@
 """Supabase connector validator — standalone module."""
-import os, urllib.request, urllib.error
+import os
+import urllib.error
+import urllib.request
+
 
 def validate(url: str = None, key: str = None) -> dict:
     url = url or os.environ.get("APEX_SUPABASE_URL", "")

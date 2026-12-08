@@ -6,8 +6,13 @@ updates, or deletes Buildkite resources. Missing scopes remain explicit unknowns
 """
 from __future__ import annotations
 
-import argparse, json, os, urllib.error, urllib.parse, urllib.request
-from datetime import datetime, timezone
+import argparse
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +22,7 @@ SENSITIVE_KEYS = {"token", "value", "secret", "password", "private_key", "api_ke
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def resolve_token() -> tuple[str | None, str]:

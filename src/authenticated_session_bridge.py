@@ -7,10 +7,11 @@ validate and admit to its audit ledger.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
-from typing import Any, Mapping
+from typing import Any
 from uuid import uuid4
 
 from connector_bridge_contract import build_read_request

@@ -1,6 +1,7 @@
 """Regression tests for catalog capability selection."""
 import pytest
-from src.tool_catalog import CatalogEntry, select, hot_swap
+
+from src.tool_catalog import CatalogEntry, hot_swap, select
 
 
 def entry(name, kind):

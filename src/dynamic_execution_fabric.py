@@ -9,11 +9,10 @@ Static policy defines invariants. Live observations decide the route.
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any, Callable, FrozenSet, Iterable, Sequence
-
+from typing import Any
 
 ELIGIBLE_HEALTH = {"healthy", "degraded", "unknown"}
 INELIGIBLE_HEALTH = {"failed", "unavailable", "disabled", "exhausted"}
@@ -26,7 +25,7 @@ OBSERVATION_WARNINGS = {"observation_from_future", "stale_observation", "unknown
 class Workload:
     workload_id: str
     objective: str
-    capabilities: FrozenSet[str]
+    capabilities: frozenset[str]
     private_repo: bool = False
     requires_exact_source: bool = False
     requires_receipts: bool = False
@@ -44,7 +43,7 @@ class Workload:
 @dataclass(frozen=True, slots=True)
 class SubstrateObservation:
     name: str
-    capabilities: FrozenSet[str]
+    capabilities: frozenset[str]
     health: str
     health_score: float
     private_repo: bool

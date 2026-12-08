@@ -1,15 +1,14 @@
 import sys
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-import control_plane as control_plane_module  # noqa: E402
-
-from control_plane import (  # noqa: E402
+import control_plane as control_plane_module
+from control_plane import (
     CaseBrainOrchestrator,
     CaseEvent,
     ClaimClass,

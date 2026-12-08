@@ -9,7 +9,6 @@ from src.dynamic_execution_fabric import (
     Workload,
 )
 
-
 NOW = datetime(2026, 9, 29, 22, 55, tzinfo=UTC)
 
 
@@ -456,7 +455,6 @@ def test_silent_executor_return_cannot_claim_verified_success_or_blindly_retry()
     calls: list[str] = []
     def execute(route: str, _: Workload) -> None:
         calls.append(route)
-        return None
 
     result = fabric.execute(workload, [
         obs("primary", capabilities={"python"}, score=0.99),
