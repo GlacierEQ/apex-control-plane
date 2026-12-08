@@ -241,8 +241,11 @@ class ApexRuntimeKernel:
         # Otherwise malformed receipt metadata can leave source_refs mutated
         # even though context recovery is rejected.
         _require_receipt_ref(reference)
-        self.task.source_refs = tuple(dict.fromkeys((*self.task.source_refs, *refs)))
+        # Build and append the receipt before applying recovered refs. Receipt
+        # hashing can still fail for pathological nested detail values; that
+        # failure must not leave task context partially mutated.
         self._record_receipt("context_recovery", reference, True, context_details)
+        self.task.source_refs = tuple(dict.fromkeys((*self.task.source_refs, *refs)))
         self.phase = RuntimePhase.READY
         self._audit_event("context_recovered")
         return self.snapshot()
