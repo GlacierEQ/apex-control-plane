@@ -153,6 +153,45 @@ def test_context_recovery_is_mandatory_before_begin(monkeypatch) -> None:
     assert kernel.phase is RuntimePhase.OBSERVING
 
 
+def test_invalid_context_receipt_does_not_mutate_recovered_refs(monkeypatch) -> None:
+    kernel = _arm(monkeypatch)
+    kernel.bind_task(
+        literal_instruction="recover context atomically",
+        target_state="invalid receipt cannot partially apply context",
+        operation_class="context_first",
+        mode=TaskMode.OBSERVATION,
+        action_scope="none",
+        source_refs=("memory:existing",),
+    )
+    original_refs = kernel.task.source_refs
+    original_receipts = kernel.snapshot().receipt_kinds
+    details = {
+        "prior_corrections_checked": True,
+        "material_context_found": False,
+        "material_context_applied": False,
+        "applied_context_refs": (),
+    }
+
+    with pytest.raises(RuntimeViolation, match="provider-or-kind:locator form"):
+        kernel.record_context_recovery(
+            "invalid-context-receipt",
+            recovered_refs=("memory:new-context",),
+            details=details,
+        )
+
+    assert kernel.phase is RuntimePhase.CONTEXT_RECOVERING
+    assert kernel.task.source_refs == original_refs
+    assert kernel.snapshot().receipt_kinds == original_receipts
+
+    recovered = kernel.record_context_recovery(
+        "context-recovery:valid-retry",
+        recovered_refs=("memory:new-context",),
+        details=details,
+    )
+    assert recovered.phase == "ready"
+    assert kernel.task.source_refs == ("memory:existing", "memory:new-context")
+
+
 def test_routine_mutation_needs_no_separate_authorization_reference(monkeypatch) -> None:
     kernel = _arm(monkeypatch)
     _bind_mutation(kernel)
