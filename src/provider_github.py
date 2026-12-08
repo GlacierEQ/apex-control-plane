@@ -69,7 +69,7 @@ class GitHubContentsAdapter:
     def execute(self, payload: Mapping[str, Any], operation_id: str) -> dict[str, Any]:
         content = payload["content"]
         if not isinstance(content, str):
-            raise ValueError("content must be text")
+            raise ValueError("content must be text")  # noqa: TRY004
         expected = content.encode("utf-8")
         previous = self._existing(payload)
         if previous is not None and previous[0] == expected:

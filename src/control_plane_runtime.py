@@ -749,7 +749,7 @@ class CaseBrainOrchestrator:
                 value = operation()
                 breaker.record_success()
                 return value
-            except Exception as exc:  # boundary wrapper intentionally catches connector failures
+            except Exception as exc:  # boundary wrapper intentionally catches connector failures  # noqa: BLE001
                 errors.append(f"{type(exc).__name__}: {exc}")
                 breaker.record_failure()
                 if attempt < attempts and breaker.allow_request():

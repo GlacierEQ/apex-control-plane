@@ -124,7 +124,7 @@ if _should_boot():
             else _BOOT_UNRECOVERABLE_EXIT
         )
         _terminate_unrecoverable(code)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _record_startup_uplift(exc)
         if not _request_mode():
             _terminate_unrecoverable()

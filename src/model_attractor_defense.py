@@ -515,8 +515,9 @@ def validate_model_attractor_receipt(
             )
 
         errors.extend(_validate_frontier_alignment(row, receipt))
-    elif continuity_required is False:
-        if row.get("hydration_complete_for_material_state") not in {True, False, None}:
+    elif continuity_required is False and row.get(
+        "hydration_complete_for_material_state"
+    ) not in {True, False, None}:
             errors.append(
                 "model_attractor_defense.hydration_complete_for_material_state must be boolean when supplied"
             )

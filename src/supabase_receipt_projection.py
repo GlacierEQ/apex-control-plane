@@ -215,7 +215,7 @@ class SupabaseReceiptProjection:
                 timeout=self.config.timeout_seconds,
             ) as response:
                 rows = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return {
                 "status": "FAILED",
                 "error": str(exc),
@@ -327,7 +327,7 @@ class SupabaseReceiptProjection:
                 timeout=self.config.timeout_seconds,
             ) as response:
                 rows = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             reconciled = self._existing_projection(
                 normalized
             )
@@ -409,7 +409,7 @@ class SupabaseReceiptProjection:
                 timeout=self.config.timeout_seconds,
             ) as response:
                 rows = json.loads(response.read().decode("utf-8"))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return {
                 "status": "FAILED",
                 "observed": False,

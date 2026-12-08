@@ -141,8 +141,9 @@ def _validate_supabase_write_input(action: ApprovedConnectorAction) -> None:
         raise ApprovedSessionDispatchError("authorized Supabase operations accept one comment-free statement")
     if action.operation == "row.insert" and not compact.startswith("insert into "):
         raise ApprovedSessionDispatchError("supabase row.insert requires one INSERT INTO statement")
-    if action.operation == "row.update":
-        if not compact.startswith("update ") or " where " not in compact:
+    if action.operation == "row.update" and (
+        not compact.startswith("update ") or " where " not in compact
+    ):
             raise ApprovedSessionDispatchError("supabase row.update requires one UPDATE statement with WHERE")
 
 

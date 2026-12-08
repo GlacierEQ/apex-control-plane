@@ -38,7 +38,7 @@ def _dt(value: str | datetime | None) -> datetime | None:
         return None
     if isinstance(value, datetime):
         return _require_aware(value, "timestamp")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     return _require_aware(parsed, "timestamp")
 
 
@@ -290,7 +290,7 @@ class JsonlControlStore:
                     break
                 raise RuntimeError(f"corrupt control-plane JSONL {path}:{number}") from exc
             if not isinstance(row, dict):
-                raise RuntimeError(f"control-plane record must be an object: {path}:{number}")
+                raise RuntimeError(f"control-plane record must be an object: {path}:{number}")  # noqa: TRY004
             rows.append(row)
         return rows
 
@@ -594,7 +594,7 @@ class ContinuousControlPlane:
         self.transition(item.work_id, WorkState.EXECUTING, reason="worker_invoked")
         try:
             receipt = executor(item)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self.transition(item.work_id, WorkState.RECONCILING,
                             reason="worker_exception_requires_outcome_reconciliation")
             return {

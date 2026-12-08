@@ -121,7 +121,7 @@ def _refs(value: Any, name: str, *, required: bool = True) -> tuple[str, ...]:
 def _parse_time(value: Any, name: str) -> datetime:
     text = _text(value, name)
     try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(text)
     except ValueError as exc:
         raise ApprovedOperationError(f"{name} must be RFC3339") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:

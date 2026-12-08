@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, Self
 
 
 def _now() -> datetime:
@@ -96,7 +96,7 @@ class OperationalCore:
     def close(self) -> None:
         self.db.close()
 
-    def __enter__(self) -> OperationalCore:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -112,7 +112,7 @@ class OperationalCore:
         if adapter not in self.adapters:
             raise ValueError(f"adapter not registered: {adapter}")
         if not isinstance(payload, Mapping):
-            raise ValueError("payload must be a mapping")
+            raise ValueError("payload must be a mapping")  # noqa: TRY004
         serialized = _json(dict(payload))
         digest = _digest({"adapter": adapter, "payload": dict(payload)})
         self.db.execute("BEGIN IMMEDIATE")
@@ -151,7 +151,7 @@ class OperationalCore:
     def _verify(self, adapter: Adapter, payload: Mapping[str, Any]) -> bool | None:
         try:
             verdict = adapter.verify(payload)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return None
         if verdict is not None and type(verdict) is not bool:
             return None
@@ -215,7 +215,7 @@ class OperationalCore:
             result = adapter.execute(payload, operation_id)
             result_hash = _digest(result) if result is not None else None
             failure = None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             result_hash = None
             failure = type(exc).__name__
 
@@ -258,7 +258,7 @@ class OperationalCore:
             if repair is not None:
                 try:
                     repair_receipt = repair(result)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     self._event(operation_id, "repair_failed", type(exc).__name__)
                     return result
                 if repair_receipt is not None:
@@ -324,7 +324,7 @@ class FileWriteAdapter:
         destination = self._target(payload)
         content = payload["content"]
         if not isinstance(content, str):
-            raise ValueError("file content must be text")
+            raise ValueError("file content must be text")  # noqa: TRY004
         destination.parent.mkdir(parents=True, exist_ok=True)
         tmp_path: str | None = None
         try:

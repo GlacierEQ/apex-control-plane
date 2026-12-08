@@ -90,7 +90,7 @@ def _required_text(value: Any, field_name: str) -> str:
 def _parse_timestamp(value: Any, field_name: str) -> datetime:
     text = _required_text(value, field_name)
     try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(text)
     except ValueError as exc:
         raise ConnectorReceiptError(f"{field_name} must be an RFC3339 timestamp") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:

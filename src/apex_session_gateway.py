@@ -339,7 +339,7 @@ def run_admitted_session(
         # Reservation occurs BEFORE any potentially effectful model callback.
         # On failure the reservation stays reserved: a host must reconcile
         # provider state before retrying an uncertain invocation.
-        key = ":".join((mission, "model", session, turn))
+        key = f"{mission}:model:{session}:{turn}"
         try:
             reserved = reserve(key)
         except Exception as exc:

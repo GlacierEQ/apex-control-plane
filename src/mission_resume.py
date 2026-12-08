@@ -140,8 +140,8 @@ class MissionCheckpointStore:
             raise ResumeError("mission selection and initialization mission_id mismatch")
         if not mission_id or not operator_objective or not desired_outcome:
             raise ResumeError("mission id, original objective and outcome required")
-        material = dict(mission_id=mission_id, objective=operator_objective,
-                        outcome=desired_outcome, tasks=tasks)
+        material = {"mission_id": mission_id, "objective": operator_objective,
+                        "outcome": desired_outcome, "tasks": tasks}
         digest = hashlib.sha256(_canonical(material).encode()).hexdigest()
         with self._connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -178,7 +178,7 @@ class MissionCheckpointStore:
         for row in snapshots:
             try:
                 native_receipt = _validated_native_receipt(readback(row['key'], row['expected']))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # Failure is local to this provider/task. Never dispatch a READY task
                 # when its live provider state cannot be checked; other lanes continue.
                 unreadable.add(row['task_id'])
@@ -257,8 +257,8 @@ class MissionCheckpointStore:
                         "WHERE mission_id=? AND task_id=? AND state='READY' AND revision=?",
                         (agent,mission,row['task_id'],row['revision']))
                     self._event(c,mission,row['task_id'],"task_reserved",{"agent":agent,"key":row['key']})
-                    return dict(mission_id=mission,task_id=row['task_id'],provider=row['provider'],
-                                expected=row['expected'],idempotency_key=row['key'])
+                    return {"mission_id": mission,"task_id": row['task_id'],"provider": row['provider'],
+                                "expected": row['expected'],"idempotency_key": row['key']}
         return None
 
     def rearm_after_provider_guarantee(

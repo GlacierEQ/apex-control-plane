@@ -46,7 +46,7 @@ def recover_existing_chat_session(
     if not isinstance(journal.mission_id, str) or not journal.mission_id.strip():
         raise ValueError("existing mission identity must be nonempty")
     if not isinstance(journal.cursor, str):
-        raise ValueError("existing continuation cursor must be a string")
+        raise ValueError("existing continuation cursor must be a string")  # noqa: TRY004
     # An empty cursor is meaningful for a genuinely new, not-yet-checkpointed
     # mission. Do not invent a checkpoint merely to satisfy a schema.
     events = journal.events

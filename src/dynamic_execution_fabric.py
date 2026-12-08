@@ -155,7 +155,7 @@ class DynamicObservationRegistry:
                         cost_score=observation.cost_score,
                         latency_score=observation.latency_score,
                     )
-            except Exception:
+            except Exception:  # noqa: BLE001
                 observation = SubstrateObservation(
                     name=name,
                     capabilities=frozenset(),
@@ -276,7 +276,7 @@ class DynamicExecutionFabric:
             attempted.append(substrate)
             try:
                 result = executor(substrate, workload)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 failures.append({
                     "substrate": substrate,
                     "error": str(exc),

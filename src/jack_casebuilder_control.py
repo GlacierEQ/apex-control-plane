@@ -131,8 +131,10 @@ def validate_bundle(
 ) -> dict[str, Any]:
     nodes = validate_case_graph(graph)
     case_id = str(graph["case_id"])
-    if conversion is not None:
-        if conversion.get("schema") != CONVERSION_SCHEMA or conversion.get("case_id") != case_id:
+    if conversion is not None and (
+        conversion.get("schema") != CONVERSION_SCHEMA
+        or conversion.get("case_id") != case_id
+    ):
             raise JackCasebuilderContractError("conversion bundle does not match case graph")
     if build_receipt is not None:
         if build_receipt.get("schema") != BUILD_RECEIPT_SCHEMA or build_receipt.get("case_id") != case_id:

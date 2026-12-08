@@ -50,7 +50,7 @@ def _resolve(resolver: EvidenceResolver, ref: Any, prefix: str) -> tuple[bytes |
         return None, f"{prefix}.evidence_ref must be non-empty"
     try:
         data = resolver(str(ref))
-    except Exception as exc:  # fail closed at provider/readback boundary
+    except Exception as exc:  # fail closed at provider/readback boundary  # noqa: BLE001
         return None, f"{prefix}.provider readback unresolved: {exc.__class__.__name__}"
     if not isinstance(data, bytes):
         return None, f"{prefix}.resolver must return bytes"

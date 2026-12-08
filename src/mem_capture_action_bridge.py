@@ -89,7 +89,7 @@ def build_capture(value: Mapping[str, Any]) -> CaptureEnvelope:
         raise CaptureRoutingError("source_version must be an exact positive integer")
     try:
         zone = ZoneInfo(timezone_name)
-        observed_at = datetime.fromisoformat(observed.replace("Z", "+00:00"))
+        observed_at = datetime.fromisoformat(observed)
     except (ValueError, TypeError, ZoneInfoNotFoundError) as exc:
         raise CaptureRoutingError("invalid version, observed timestamp or timezone") from exc
     if version < 1 or observed_at.tzinfo is None or observed_at.utcoffset() is None:
