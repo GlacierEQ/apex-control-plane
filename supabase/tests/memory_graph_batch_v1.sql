@@ -298,4 +298,51 @@ BEGIN
 END;
 $test$;
 
+
+-- Exercise the authenticated/RLS call path using a disposable mirror of the
+-- production operator_singleton_full_access policy. Invoke as authenticated,
+-- not as the postgres fixture owner or service_role.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+DO $rls_non_operator$
+DECLARE
+  v jsonb;
+BEGIN
+  v := public.memory_graph_batch_v1(
+    'GLACIEREQ-MEMGRAPH-V1','GLACIEREQ-MEMGRAPH-V1-',NULL,50,500000,false
+  );
+  IF (v->>'item_count')::integer <> 0
+     OR (v->>'has_more')::boolean THEN
+    RAISE EXCEPTION 'non-operator authenticated caller bypassed apex_memories RLS';
+  END IF;
+END;
+$rls_non_operator$;
+RESET ROLE;
+
+-- The first non-deleted auth.users row is the singleton operator in this fixture.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+DO $rls_operator$
+DECLARE
+  v jsonb;
+  v_item jsonb;
+BEGIN
+  v := public.memory_graph_batch_v1(
+    'GLACIEREQ-MEMGRAPH-V1','GLACIEREQ-MEMGRAPH-V1-',NULL,50,500000,false
+  );
+  IF (v->>'item_count')::integer < 1
+     OR (v->>'content_included')::boolean
+     OR (v->>'metadata_included')::boolean IS NOT TRUE THEN
+    RAISE EXCEPTION 'singleton operator could not read metadata-first graph page';
+  END IF;
+  SELECT value INTO v_item FROM jsonb_array_elements(v->'items') LIMIT 1;
+  IF v_item->>'graph_id' <> 'GLACIEREQ-MEMGRAPH-V1'
+     OR v_item ? 'content'
+     OR v_item->>'court_facing' <> 'false' THEN
+    RAISE EXCEPTION 'authenticated operator graph response violated metadata-only scope';
+  END IF;
+END;
+$rls_operator$;
+RESET ROLE;
+
 ROLLBACK;
