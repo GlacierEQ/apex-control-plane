@@ -288,6 +288,7 @@ class ApexRuntimeKernel:
     ) -> RuntimeSnapshot:
         self._require_mode(TaskMode.MUTATION)
         self._require_phase(RuntimePhase.TESTING)
+        _require_bool(passed, "passed")
         self._record_receipt("test", reference, passed, details)
         if passed:
             self.phase = RuntimePhase.ADVERSARIAL_TESTING
@@ -305,6 +306,7 @@ class ApexRuntimeKernel:
     ) -> RuntimeSnapshot:
         self._require_mode(TaskMode.MUTATION)
         self._require_phase(RuntimePhase.ADVERSARIAL_TESTING)
+        _require_bool(passed, "passed")
         self._record_receipt("adversarial_test", reference, passed, details)
         if passed:
             self.phase = RuntimePhase.VERIFYING
@@ -351,6 +353,7 @@ class ApexRuntimeKernel:
         details: Mapping[str, Any] | None = None,
     ) -> RuntimeSnapshot:
         self._require_phase(RuntimePhase.VERIFYING)
+        _require_bool(passed, "passed")
         self._record_receipt("verification", reference, passed, details)
         if not passed:
             self._enter_repair("verification_failed")
@@ -401,7 +404,9 @@ class ApexRuntimeKernel:
         details: Mapping[str, Any] | None = None,
     ) -> RuntimeSnapshot:
         self._require_phase(RuntimePhase.READBACK)
-        successful = bool(matches_expected_state and target_reached)
+        _require_bool(matches_expected_state, "matches_expected_state")
+        _require_bool(target_reached, "target_reached")
+        successful = matches_expected_state and target_reached
         self._record_receipt("readback", reference, successful, details)
         if not successful:
             reason = "readback_mismatch" if not matches_expected_state else "target_not_reached"
@@ -792,6 +797,12 @@ def _require_text(value: Any, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise RuntimeViolation(f"{field_name} must be non-empty")
     return value.strip()
+
+
+def _require_bool(value: Any, field_name: str) -> bool:
+    if type(value) is not bool:
+        raise RuntimeViolation(f"{field_name} must be a boolean")
+    return value
 
 
 def _digest_text(value: str) -> str:
