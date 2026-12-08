@@ -192,6 +192,53 @@ def test_invalid_context_receipt_does_not_mutate_recovered_refs(monkeypatch) -> 
     assert kernel.task.source_refs == ("memory:existing", "memory:new-context")
 
 
+def test_unhashable_context_details_do_not_mutate_recovered_refs(monkeypatch) -> None:
+    kernel = _arm(monkeypatch)
+    kernel.bind_task(
+        literal_instruction="recover context atomically when receipt hashing fails",
+        target_state="failed receipt hashing cannot partially apply context",
+        operation_class="context_first",
+        mode=TaskMode.OBSERVATION,
+        action_scope="none",
+        source_refs=("memory:existing",),
+    )
+    original_refs = kernel.task.source_refs
+    original_receipts = kernel.snapshot().receipt_kinds
+    cyclic_details = {
+        "prior_corrections_checked": True,
+        "material_context_found": False,
+        "material_context_applied": False,
+        "applied_context_refs": (),
+    }
+    cycle = []
+    cycle.append(cycle)
+    cyclic_details["untrusted_extension"] = cycle
+
+    with pytest.raises(ValueError, match="Circular reference detected"):
+        kernel.record_context_recovery(
+            "context-recovery:hash-failure",
+            recovered_refs=("memory:new-context",),
+            details=cyclic_details,
+        )
+
+    assert kernel.phase is RuntimePhase.CONTEXT_RECOVERING
+    assert kernel.task.source_refs == original_refs
+    assert kernel.snapshot().receipt_kinds == original_receipts
+
+    recovered = kernel.record_context_recovery(
+        "context-recovery:valid-after-hash-failure",
+        recovered_refs=("memory:new-context",),
+        details={
+            "prior_corrections_checked": True,
+            "material_context_found": False,
+            "material_context_applied": False,
+            "applied_context_refs": (),
+        },
+    )
+    assert recovered.phase == "ready"
+    assert kernel.task.source_refs == ("memory:existing", "memory:new-context")
+
+
 def test_routine_mutation_needs_no_separate_authorization_reference(monkeypatch) -> None:
     kernel = _arm(monkeypatch)
     _bind_mutation(kernel)
