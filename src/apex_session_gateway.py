@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
 
+
 @dataclass(frozen=True)
 class Recovery:
     """Recovered context for one mission, supplied by the host journal."""
