@@ -78,7 +78,7 @@ CREATE POLICY operator_singleton_full_access
   USING (private.is_operator())
   WITH CHECK (private.is_operator());
 
-GRANT USAGE ON SCHEMA public, auth, private TO authenticated;
+GRANT USAGE ON SCHEMA public, auth, private, extensions TO authenticated;
 GRANT SELECT ON public.apex_memories TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_operator() TO authenticated;
