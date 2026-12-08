@@ -6,12 +6,10 @@ requires provider-backed callbacks for reservation, persistence, and readback.
 """
 from __future__ import annotations
 
-import json
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Any
-
+import json
+from typing import Any, Callable, Sequence
 
 @dataclass(frozen=True)
 class Recovery:
@@ -55,6 +53,7 @@ def execute_with_recovered_context(
     execute: Callable[[AdmissionReceipt], Any],
     apply_context: Callable[[Any], ContextApplication] | None,
     fact_keys: Sequence[str] = (),
+    before_execute: Callable[[], bool] | None = None,
 ) -> Any:
     """Recover, apply, then execute -- all from host-supplied objects.
 
@@ -63,13 +62,17 @@ def execute_with_recovered_context(
     This replaces the deleted admission module with a local, minimal
     equivalent; it does not resurrect that module.
     """
+    if type(expected_mission_id) is not str or not expected_mission_id.strip():
+        raise GatewayDenied("expected_mission_id must be exact nonempty text")
+    if type(chat_session_id) is not str or not chat_session_id.strip():
+        raise GatewayDenied("chat_session_id must be exact nonempty text")
     # Explicitly requested fact keys must be recovered, not silently dropped.
     # This bridge accepts already-admitted Recovery snapshots as well as hosts
     # with a fact-key-aware journal recovery method.
-    if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
-        raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
+    if type(fact_keys) not in (tuple, list):
+        raise GatewayDenied("fact_keys must be an exact list or tuple sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
-    if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
+    if any(type(key) is not str or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
     if isinstance(journal, Recovery):
         recovery = journal
@@ -86,48 +89,93 @@ def execute_with_recovered_context(
         recovery = journal.recovery
     else:
         raise GatewayDenied("journal supplies no recoverable context")
-    if not isinstance(recovery, Recovery):
-        raise GatewayDenied("recovered context must be a Recovery")
-    if recovery.mission_id != expected_mission_id:
+    if type(recovery) is not Recovery:
+        raise GatewayDenied("recovered context must be an exact Recovery")
+    # Snapshot exact built-in primitives before any host callback. Frozen
+    # dataclasses and tuple subclasses are not immutable trust boundaries.
+    if (
+        type(recovery.mission_id) is not str
+        or type(recovery.source_ref) is not str
+        or type(recovery.cursor) is not str
+        or type(recovery.material_context_found) is not bool
+        or type(recovery.corrections) is not tuple
+        or type(recovery.facts) is not tuple
+        or any(type(item) is not str for item in recovery.corrections)
+        or any(type(item) is not str for item in recovery.facts)
+    ):
+        raise GatewayDenied("recovered context must have immutable typed source bindings")
+    trusted_bindings = (
+        recovery.mission_id, recovery.source_ref, recovery.cursor,
+        recovery.corrections, recovery.facts, recovery.material_context_found,
+    )
+    if trusted_bindings[0] != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
-    if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
+    if trusted_bindings[2].strip() and not trusted_bindings[1].strip():
+        raise GatewayDenied("cursor-bearing recovery requires a nonempty source anchor")
+    if requested_facts and not set(requested_facts).issubset(set(trusted_bindings[4])):
         raise GatewayDenied("requested fact_keys were not recovered from this mission")
     # An empty fresh mission has no historical context to apply. A recovered
-    # correction/fact OR a resumable checkpoint cursor is material even when
-    # a caller mislabels the flag false. Otherwise cursor-only continuity can
-    # bypass application and execute with stale runtime context.
-    if not isinstance(recovery.cursor, str):
-        raise GatewayDenied("recovered cursor must be text")
-    material = bool(recovery.material_context_found or recovery.corrections
-                    or recovery.facts or recovery.cursor.strip())
+    # correction/fact is material even when a caller mislabels the flag false.
+    # A genuine resume cursor is material even when the host sets its flag
+    # false. Unlike a source ref, the cursor cannot denote just a new mission.
+    material = bool(
+        trusted_bindings[5] or trusted_bindings[2].strip()
+        or trusted_bindings[3] or trusted_bindings[4]
+    )
     application = None
+    if material and not callable(apply_context):
+        raise GatewayDenied("historical context application callback required")
+    # Reserve the operation after source validation but BEFORE any context
+    # callback can produce a host-side effect. A failed later step remains
+    # reserved for explicit reconciliation; retries cannot reapply blindly.
+    if before_execute is not None:
+        if not callable(before_execute):
+            raise GatewayDenied("before_execute must be callable")
+        try:
+            reserved = before_execute()
+        except GatewayDenied:
+            raise
+        except Exception as exc:
+            raise GatewayDenied("durable pre-application reservation unavailable") from exc
+        if reserved is not True:
+            raise GatewayDenied("operation already reserved; reconcile before replay")
     if material:
-        if not callable(apply_context):
-            raise GatewayDenied("historical context application callback required")
-        application = apply_context(recovery)
-        if not isinstance(application, ContextApplication):
-            raise GatewayDenied("context application must be a ContextApplication")
-        if (not isinstance(application.application_ref, str)
-                or not application.application_ref.strip()
-                or application.mission_id != recovery.mission_id
-                or application.source_ref != recovery.source_ref
-                or application.cursor != recovery.cursor
-                or not isinstance(application.corrections, tuple)
-                or not isinstance(application.facts, tuple)
-                or application.corrections != recovery.corrections
-                or application.facts != recovery.facts):
+        # Give the callback an isolated copy, never the journal-owned object.
+        application_recovery = Recovery(*trusted_bindings)
+        application = apply_context(application_recovery)
+        if (
+            application_recovery.mission_id, application_recovery.source_ref,
+            application_recovery.cursor, application_recovery.corrections,
+            application_recovery.facts, application_recovery.material_context_found,
+        ) != trusted_bindings:
+            raise GatewayDenied("context application callback mutated recovered source bindings")
+        if type(application) is not ContextApplication:
+            raise GatewayDenied("context application must be an exact ContextApplication")
+        if (
+            type(application.mission_id) is not str
+            or type(application.source_ref) is not str
+            or type(application.cursor) is not str
+            or type(application.corrections) is not tuple
+            or type(application.facts) is not tuple
+            or any(type(item) is not str for item in application.corrections)
+            or any(type(item) is not str for item in application.facts)
+            or type(application.application_ref) is not str
+            or not application.application_ref.strip()
+            or (application.mission_id, application.source_ref, application.cursor,
+                application.corrections, application.facts)
+               != trusted_bindings[:5]
+        ):
             raise GatewayDenied("source-matched context application receipt required")
     receipt = AdmissionReceipt(
-        mission_id=recovery.mission_id,
+        mission_id=trusted_bindings[0],
         chat_session_id=chat_session_id,
-        source_ref=recovery.source_ref,
-        cursor=recovery.cursor,
-        recovery=recovery,
+        source_ref=trusted_bindings[1],
+        cursor=trusted_bindings[2],
+        recovery=Recovery(*trusted_bindings),
         application_ref=application.application_ref if application else "",
         application=application,
     )
     return execute(receipt)
-
 
 class GatewayDenied(RuntimeError):
     """The host cannot certify provenance or durable continuation."""
@@ -194,36 +242,35 @@ _AUTOMATIC_SOURCE_CANDIDATE_KINDS = frozenset({
 
 
 def _required_text(value: Any, label: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise GatewayDenied(f"{label} must be nonempty text")
+    if type(value) is not str or not value.strip():
+        raise GatewayDenied(f"{label} must be exact nonempty text")
     return value
 
 
 def _verify_assertion(
     assertion: SourceAssertion, resolve_source: Callable[[str], OriginRecord]
 ) -> None:
-    if not isinstance(assertion, SourceAssertion):
-        raise GatewayDenied("attribution must have an original-source assertion")
+    if type(assertion) is not SourceAssertion:
+        raise GatewayDenied("attribution must be an exact SourceAssertion")
     ref = _required_text(assertion.source_ref, "original source ref")
-    if assertion.speaker not in ("user", "assistant", "other"):
-        raise GatewayDenied("source speaker must be explicitly user, assistant or other")
-    if not isinstance(assertion.verbatim, str) or not assertion.verbatim.strip():
-        raise GatewayDenied("verbatim source statement required")
-    if (not isinstance(assertion.start_byte, int)
-            or isinstance(assertion.start_byte, bool)
-            or not isinstance(assertion.end_byte, int)
-            or isinstance(assertion.end_byte, bool)
+    if type(assertion.speaker) is not str or assertion.speaker not in ("user", "assistant", "other"):
+        raise GatewayDenied("source speaker must be an exact supported string")
+    if type(assertion.verbatim) is not str or not assertion.verbatim.strip():
+        raise GatewayDenied("verbatim source statement must be exact nonempty text")
+    if (type(assertion.start_byte) is not int
+            or type(assertion.end_byte) is not int
             or assertion.start_byte < 0
             or assertion.end_byte <= assertion.start_byte):
-        raise GatewayDenied("invalid source byte span")
-    if not isinstance(assertion.source_sha256, str):
-        raise GatewayDenied("original digest missing")
+        raise GatewayDenied("source byte span must use exact nonnegative integers")
+    if type(assertion.source_sha256) is not str:
+        raise GatewayDenied("original digest must be exact text")
     try:
         source = resolve_source(ref)
     except Exception as exc:
         raise GatewayDenied("original source readback failed") from exc
-    if not isinstance(source, OriginRecord) or not isinstance(source.original_bytes, bytes):
-        raise GatewayDenied("source readback requires original bytes and speaker")
+    if (type(source) is not OriginRecord or type(source.speaker) is not str
+            or type(source.original_bytes) is not bytes):
+        raise GatewayDenied("source readback requires exact original bytes and speaker")
     if source.speaker != assertion.speaker:
         raise GatewayDenied("source speaker does not match original record")
     actual = "sha256:" + sha256(source.original_bytes).hexdigest()
@@ -238,24 +285,25 @@ def _verify_assertion(
 
 def _validate_output(
     output: GatewayModelOutput,
-    receipt: AdmissionReceipt,
+    expected_corrections: tuple[str, ...],
     resolve_source: Callable[[str], OriginRecord],
 ) -> None:
-    if not isinstance(output, GatewayModelOutput):
-        raise GatewayDenied("model must produce a structured gateway output")
+    if type(output) is not GatewayModelOutput:
+        raise GatewayDenied("model must produce an exact structured gateway output")
     _required_text(output.text, "response text")
-    if not isinstance(output.attributions, tuple) or not isinstance(output.memory_proposals, tuple):
-        raise GatewayDenied("attributions and proposals must be immutable tuples")
-    if (not isinstance(output.corrections_applied, tuple)
-            or output.corrections_applied != tuple(receipt.recovery.corrections)):
+    if type(output.attributions) is not tuple or type(output.memory_proposals) is not tuple:
+        raise GatewayDenied("attributions and proposals must be exact immutable tuples")
+    if (type(output.corrections_applied) is not tuple
+            or any(type(item) is not str for item in output.corrections_applied)
+            or output.corrections_applied != expected_corrections):
         raise GatewayDenied("recovered corrections were omitted or modified")
     checked: set[SourceAssertion] = set()
     for assertion in output.attributions:
         _verify_assertion(assertion, resolve_source)
         checked.add(assertion)
     for proposal in output.memory_proposals:
-        if not isinstance(proposal, MemoryProposal):
-            raise GatewayDenied("memory promotion must carry a typed source proposal")
+        if type(proposal) is not MemoryProposal:
+            raise GatewayDenied("memory promotion must carry an exact MemoryProposal")
         _required_text(proposal.kind, "memory kind")
         if proposal.source not in checked:
             _verify_assertion(proposal.source, resolve_source)
@@ -273,7 +321,6 @@ def _validate_output(
             raise GatewayDenied("assistant inference must have assistant provenance")
         # All proposals remain untrusted, source-only candidates. No model-authored
         # proposal is a governing user instruction or an accepted factual memory.
-
 
 def _snapshot(envelope: ContinuationEnvelope) -> dict[str, Any]:
     return {
@@ -314,6 +361,7 @@ def run_admitted_session(
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    fact_keys: Sequence[str] = (),
 ) -> GatewayModelOutput:
     """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
 
@@ -335,26 +383,87 @@ def run_admitted_session(
     if any(":" in part for part in (mission, turn, session)):
         raise GatewayDenied("ambiguous operation identity component")
 
-    def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
-        # Reservation occurs BEFORE any potentially effectful model callback.
-        # On failure the reservation stays reserved: a host must reconcile
-        # provider state before retrying an uncertain invocation.
-        key = f"{mission}:model:{session}:{turn}"
+    operation_key = f"{mission}:model:{session}:{turn}"
+
+    def reserve_before_application() -> bool:
         try:
-            reserved = reserve(key)
+            reserved = reserve(operation_key)
         except Exception as exc:
             raise GatewayDenied("durable reservation unavailable") from exc
         if reserved is not True:
             raise GatewayDenied("operation already reserved; reconcile before replay")
+        return True
+
+    def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
+        # Capture trusted source bindings before exposing the receipt to the
+        # model callback. The callback may mutate frozen dataclasses with
+        # object.__setattr__; persistence must use this private snapshot.
+        if type(receipt) is not AdmissionReceipt or type(receipt.recovery) is not Recovery:
+            raise GatewayDenied("exact admitted recovery receipt required")
+        trusted = (
+            receipt.mission_id, receipt.source_ref, receipt.cursor,
+            receipt.recovery.corrections, receipt.recovery.facts,
+            receipt.recovery.material_context_found,
+        )
+        if (
+            type(receipt.mission_id) is not str
+            or type(receipt.chat_session_id) is not str
+            or type(receipt.source_ref) is not str
+            or type(receipt.cursor) is not str
+            or type(receipt.recovery.mission_id) is not str
+            or type(receipt.recovery.source_ref) is not str
+            or type(receipt.recovery.cursor) is not str
+            or type(receipt.recovery.corrections) is not tuple
+            or type(receipt.recovery.facts) is not tuple
+            or type(receipt.recovery.material_context_found) is not bool
+            or any(type(item) is not str for item in receipt.recovery.corrections)
+            or any(type(item) is not str for item in receipt.recovery.facts)
+            or (receipt.recovery.mission_id, receipt.recovery.source_ref,
+                receipt.recovery.cursor, receipt.recovery.corrections,
+                receipt.recovery.facts, receipt.recovery.material_context_found)
+               != trusted
+        ):
+            raise GatewayDenied("admitted source bindings are not immutable and source-matched")
+        # The durable reservation was acquired before context application.
+        # On any later failure, reconcile provider state before replay.
+        key = operation_key
         output = invoke_model(receipt)
-        _validate_output(output, receipt, resolve_source)
+        # Reject callback mutation and validate against the private snapshot,
+        # never against the callback-visible Recovery object.
+        if type(receipt) is not AdmissionReceipt or type(receipt.recovery) is not Recovery:
+            raise GatewayDenied("model callback replaced the admitted recovery receipt")
+        if (
+            type(receipt.mission_id) is not str
+            or type(receipt.source_ref) is not str
+            or type(receipt.cursor) is not str
+            or type(receipt.recovery.mission_id) is not str
+            or type(receipt.recovery.source_ref) is not str
+            or type(receipt.recovery.cursor) is not str
+            or type(receipt.recovery.corrections) is not tuple
+            or type(receipt.recovery.facts) is not tuple
+            or type(receipt.recovery.material_context_found) is not bool
+            or any(type(item) is not str for item in receipt.recovery.corrections)
+            or any(type(item) is not str for item in receipt.recovery.facts)
+            or (
+                receipt.mission_id, receipt.source_ref, receipt.cursor,
+                receipt.chat_session_id,
+                receipt.recovery.mission_id, receipt.recovery.source_ref,
+                receipt.recovery.cursor, receipt.recovery.corrections,
+                receipt.recovery.facts, receipt.recovery.material_context_found,
+            ) != (
+                trusted[0], trusted[1], trusted[2], session,
+                trusted[0], trusted[1], trusted[2], trusted[3], trusted[4], trusted[5],
+            )
+        ):
+            raise GatewayDenied("model callback mutated admitted source bindings")
+        _validate_output(output, trusted[3], resolve_source)
         envelope = ContinuationEnvelope(
             operation_key=key,
-            chat_session_id=receipt.chat_session_id,
-            mission_id=receipt.mission_id,
-            source_ref=receipt.source_ref,
-            cursor=receipt.cursor,
-            corrections=tuple(receipt.recovery.corrections),
+            chat_session_id=session,
+            mission_id=trusted[0],
+            source_ref=trusted[1],
+            cursor=trusted[2],
+            corrections=trusted[3],
             response_text=output.text,
             attributions=output.attributions,
             memory_proposals=output.memory_proposals,
@@ -371,8 +480,8 @@ def run_admitted_session(
             raise
         except Exception as exc:
             raise GatewayDenied("continuation persistence or readback failed") from exc
-        if not isinstance(persisted, ContinuationEnvelope):
-            raise GatewayDenied("continuation readback missing typed envelope")
+        if type(persisted) is not ContinuationEnvelope:
+            raise GatewayDenied("continuation readback requires an exact typed envelope")
         if (persisted != envelope or persisted.digest != _envelope_digest(persisted)):
             raise GatewayDenied("continuation readback differs from admitted output")
         return output
@@ -380,5 +489,6 @@ def run_admitted_session(
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=apply_context, fact_keys=fact_keys,
+        before_execute=reserve_before_application,
     )
