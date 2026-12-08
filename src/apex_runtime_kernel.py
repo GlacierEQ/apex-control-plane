@@ -364,14 +364,20 @@ class ApexRuntimeKernel:
         # Validate all success evidence before appending a successful receipt.
         # A malformed gain reference must not leave a partial success record.
         gains = tuple(_validated_receipt_refs(verified_gain_refs)) if passed else ()
-        self._record_receipt("verification", reference, passed, details)
         if not passed:
+            self._record_receipt("verification", reference, False, details)
             self._enter_repair("verification_failed")
             return self.snapshot()
 
+        # A mutation cannot claim a successful verification without at least
+        # one concrete verified gain. Route the task to repair before writing
+        # any successful receipt, so incomplete evidence cannot look like
+        # a successful verification in the receipt ledger.
         if self.task.mode is TaskMode.MUTATION and not gains:
             self._enter_repair("verified_gain_reference_missing")
             return self.snapshot()
+
+        self._record_receipt("verification", reference, True, details)
 
         self.task.verified_gain_refs.extend(
             ref for ref in gains if ref not in self.task.verified_gain_refs
