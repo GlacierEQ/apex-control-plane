@@ -15,7 +15,37 @@ BEGIN
 END;
 $index_check$;
 
--- Self-contained positive-path fixture. All rows are rolled back after assertions.
+-- Security contract: the RPC must remain SECURITY INVOKER so caller privileges
+-- and RLS are not bypassed by the function itself. Keep the function STABLE and
+-- pin search_path to trusted schemas; service_role's own RLS bypass is separate.
+DO $security_contract$
+DECLARE
+  v_security_definer boolean;
+  v_volatility "char";
+  v_settings text[];
+BEGIN
+  SELECT p.prosecdef, p.provolatile, p.proconfig
+  INTO v_security_definer, v_volatility, v_settings
+  FROM pg_proc AS p
+  WHERE p.oid = 'public.memory_graph_batch_v1(text,text,uuid,integer,integer,boolean)'::regprocedure;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'graph batch function missing from security contract';
+  END IF;
+  IF v_security_definer THEN
+    RAISE EXCEPTION 'graph batch function must remain SECURITY INVOKER';
+  END IF;
+  IF v_volatility <> 's' THEN
+    RAISE EXCEPTION 'graph batch function must remain STABLE';
+  END IF;
+  IF replace(coalesce(array_to_string(v_settings, ','), ''), ' ', '')
+       NOT LIKE '%search_path=pg_catalog,public,extensions%' THEN
+    RAISE EXCEPTION 'graph batch function search_path is not pinned to trusted schemas';
+  END IF;
+END;
+$security_contract$;
+
+-- Self-contained positive-path fixture. All rows are rolled back after assertions. All rows are rolled back after assertions.
 INSERT INTO public.apex_memories (
   user_id, case_id, memory_type, content, source, authority_status,
   source_id, source_type, verification_method, court_facing, metadata
