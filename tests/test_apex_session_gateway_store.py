@@ -257,6 +257,34 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
         self.assertEqual(self.store.read_context_application(key)["application"], result)
 
 
+    def test_receipt_commit_then_raises_recovers_applied_without_reapplying(self):
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:session:turn-commit-then-raise"
+        applied = []
+        complete = self.store.complete_context_application
+
+        def apply_once(snapshot):
+            applied.append("apply")
+            return self.apply(snapshot)
+
+        def commit_then_raise(_key, _recovery, application):
+            complete(_key, _recovery, application)
+            raise RuntimeError("connection lost after durable commit")
+
+        self.store.complete_context_application = commit_then_raise
+        try:
+            result = self.store.apply_context_once(key, recovery, apply_once)
+        finally:
+            self.store.complete_context_application = complete
+
+        self.assertEqual(applied, ["apply"])
+        self.assertEqual(self.store.read_context_application(key)["state"], "APPLIED")
+        self.assertEqual(self.store.read_context_application(key)["application"], result)
+        replay = self.store.apply_context_once(key, recovery, apply_once)
+        self.assertEqual(replay, result)
+        self.assertEqual(applied, ["apply"])
+
+
     def test_context_reservation_rejects_changed_source_snapshot(self):
         recovery = ExistingJournal().recover("session", "case-A")
         key = "case-A:context:session:turn-source-change"
