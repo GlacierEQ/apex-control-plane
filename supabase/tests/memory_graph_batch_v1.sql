@@ -45,7 +45,7 @@ BEGIN
 END;
 $security_contract$;
 
--- Self-contained positive-path fixture. All rows are rolled back after assertions. All rows are rolled back after assertions.
+-- Self-contained positive-path fixture. All rows are rolled back after assertions.
 INSERT INTO public.apex_memories (
   user_id, case_id, memory_type, content, source, authority_status,
   source_id, source_type, verification_method, court_facing, metadata
