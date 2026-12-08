@@ -354,12 +354,14 @@ class ApexRuntimeKernel:
     ) -> RuntimeSnapshot:
         self._require_phase(RuntimePhase.VERIFYING)
         _require_bool(passed, "passed")
+        # Validate all success evidence before appending a successful receipt.
+        # A malformed gain reference must not leave a partial success record.
+        gains = tuple(_validated_receipt_refs(verified_gain_refs)) if passed else ()
         self._record_receipt("verification", reference, passed, details)
         if not passed:
             self._enter_repair("verification_failed")
             return self.snapshot()
 
-        gains = tuple(_validated_receipt_refs(verified_gain_refs))
         if self.task.mode is TaskMode.MUTATION and not gains:
             self._enter_repair("verified_gain_reference_missing")
             return self.snapshot()
