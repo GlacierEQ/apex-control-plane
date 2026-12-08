@@ -314,13 +314,21 @@ def run_admitted_session(
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    context_store: Any = None,
+    reconcile_context_application: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None,
+    fact_keys: Sequence[str] = (),
 ) -> GatewayModelOutput:
-    """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
+    """Admit -> reserve/apply/read back context -> reserve/invoke model -> persist/read back.
+
+    Material recovered context requires an independent durable context store.
+    Its APPLIED receipt is verified before the model-operation reservation.
+    A RESERVED/UNCERTAIN retry requires fresh host reconciliation; it never
+    blindly repeats a potentially effectful context application.
 
     Host-provided callbacks are not authenticated automatically. This gateway
     only certifies equivalence to the supplied original-source resolver/store;
-    the host must provide an independently authenticated resolver, an atomic
-    durable reservation, and an independent persistent-store readback.
+    the host must provide an independently authenticated resolver, atomic
+    durable context and model reservations, and independent store readbacks.
     """
     for name, callback in {
         "invoke_model": invoke_model,
@@ -334,6 +342,27 @@ def run_admitted_session(
     session = _required_text(chat_session_id, "chat session identity")
     if any(":" in part for part in (mission, turn, session)):
         raise GatewayDenied("ambiguous operation identity component")
+
+    def apply_context_once(recovery: Recovery) -> ContextApplication:
+        key_for = getattr(context_store, "context_key_for", None)
+        apply_once = getattr(context_store, "apply_context_once", None)
+        if not callable(key_for) or not callable(apply_once):
+            raise GatewayDenied(
+                "historical context application requires a durable store and receipt readback"
+            )
+        try:
+            context_key = key_for(
+                recovery, chat_session_id=session, invocation_id=turn
+            )
+            return apply_once(
+                context_key, recovery, apply_context, reconcile_context_application
+            )
+        except GatewayDenied:
+            raise
+        except Exception as exc:
+            raise GatewayDenied(
+                "context application did not reach a verified durable APPLIED receipt; reconcile before retry"
+            ) from exc
 
     def after_admission(receipt: AdmissionReceipt) -> GatewayModelOutput:
         # Reservation occurs BEFORE any potentially effectful model callback.
@@ -380,5 +409,5 @@ def run_admitted_session(
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=apply_context_once, fact_keys=fact_keys,
     )

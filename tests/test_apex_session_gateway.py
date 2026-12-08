@@ -29,6 +29,38 @@ class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
 
 
+class RecordingContextStore:
+    """Small idempotent context-store double for gateway ordering tests."""
+
+    def __init__(self):
+        self.records = {}
+
+    def context_key_for(self, recovery, *, chat_session_id, invocation_id):
+        return f"{recovery.mission_id}:context:{chat_session_id}:{invocation_id}"
+
+    def apply_context_once(self, key, recovery, apply_context, reconcile_context=None):
+        existing = self.records.get(key)
+        if existing is not None:
+            state, application = existing
+            if state == "APPLIED":
+                return application
+            if not callable(reconcile_context):
+                raise GatewayDenied("prior context application is RESERVED or UNCERTAIN")
+            application = reconcile_context(recovery, {"state": state})
+            if application is None:
+                raise GatewayDenied("context application remains uncertain")
+            self.records[key] = ("APPLIED", application)
+            return application
+        self.records[key] = ("RESERVED", None)
+        try:
+            application = apply_context(recovery)
+        except Exception:
+            self.records[key] = ("UNCERTAIN", None)
+            raise
+        self.records[key] = ("APPLIED", application)
+        return application
+
+
 USER_MIDDLE = "Correcting the record: I did not instruct the assistant to compromise ATS."
 ASSISTANT_FIRST = "Assistant proposed an unrelated concern about ATS security."
 
@@ -46,6 +78,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events = []
         self.reservations = set()
         self.saved = {}
+        self.context_store = RecordingContextStore()
         self.sources = {
             "original:user:middle": OriginRecord("user", USER_MIDDLE.encode("utf-8")),
             "original:assistant:first": OriginRecord("assistant", ASSISTANT_FIRST.encode("utf-8")),
@@ -102,6 +135,7 @@ class SessionGatewayTests(unittest.TestCase):
             reserve=self.reserve,
             persist=persist if persist is not None else self.persist,
             readback=readback if readback is not None else self.readback,
+            context_store=self.context_store,
         )
 
     def test_context_application_must_match_recovered_source_before_reservation(self):
@@ -126,9 +160,10 @@ class SessionGatewayTests(unittest.TestCase):
                 self.events.clear()
                 self.reservations.clear()
                 self.saved.clear()
+                self.context_store.records.clear()
                 values = dict(base)
                 values[field] = bad
-                def wrong_application(_recovery):
+                def wrong_application(_recovery, values=values):
                     self.events.append("apply")
                     return ContextApplication(**values)
                 with self.assertRaisesRegex(GatewayDenied, "application|source|cursor|correction|fact"):
@@ -136,6 +171,67 @@ class SessionGatewayTests(unittest.TestCase):
                 self.assertEqual(self.events, ["apply"])
                 self.assertEqual(self.reservations, set())
                 self.assertEqual(self.saved, {})
+
+    def test_requested_fact_keys_are_recovered_before_context_application_and_model(self):
+        requested = ("case.fact:scope",)
+        class FactJournal:
+            def __init__(self, facts):
+                self.facts = facts
+                self.requested = None
+
+            def recover(self, session, mission, fact_keys=()):
+                self.requested = tuple(fact_keys)
+                return Recovery(
+                    mission_id="case-A",
+                    source_ref="original:user:middle",
+                    cursor="cursor-7",
+                    corrections=("preserve the complete mission scope",),
+                    facts=self.facts,
+                    material_context_found=True,
+                )
+
+        journal = FactJournal(requested)
+        def model(receipt):
+            self.assertEqual(receipt.recovery.facts, requested)
+            return self.model(receipt)
+
+        result = run_admitted_session(
+            journal=journal,
+            chat_session_id="fact-session",
+            kernel=RecordingKernel(),
+            expected_mission_id="case-A",
+            invocation_id="fact-turn",
+            apply_context=self.apply,
+            invoke_model=model,
+            resolve_source=self.sources.__getitem__,
+            reserve=self.reserve,
+            persist=self.persist,
+            readback=self.readback,
+            context_store=self.context_store,
+            fact_keys=requested,
+        )
+        self.assertEqual(result.text, "The user explicitly corrected the assistant interpretation.")
+        self.assertEqual(journal.requested, requested)
+
+        missing = FactJournal(())
+        self.events.clear()
+        with self.assertRaisesRegex(GatewayDenied, "requested fact_keys"):
+            run_admitted_session(
+                journal=missing,
+                chat_session_id="fact-session",
+                kernel=RecordingKernel(),
+                expected_mission_id="case-A",
+                invocation_id="missing-fact-turn",
+                apply_context=self.apply,
+                invoke_model=model,
+                resolve_source=self.sources.__getitem__,
+                reserve=self.reserve,
+                persist=self.persist,
+                readback=self.readback,
+                context_store=self.context_store,
+                fact_keys=requested,
+            )
+        self.assertEqual(self.events, [])
 
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
         from src.apex_session_gateway import execute_with_recovered_context
@@ -302,7 +398,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.events.clear()
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve"])
+        self.assertEqual(self.events, ["reserve"])
         self.assertEqual(len(self.saved), 1)
 
     def test_wrong_mission_never_runs_model(self):
@@ -373,7 +469,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertEqual(self.saved, {})
         with self.assertRaisesRegex(GatewayDenied, "reserved"):
             self.invoke()
-        self.assertEqual(self.events, ["apply", "reserve", "model", "apply", "reserve"])
+        self.assertEqual(self.events, ["apply", "reserve", "model", "reserve"])
 
 if __name__ == "__main__":
     unittest.main()
