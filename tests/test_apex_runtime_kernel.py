@@ -594,6 +594,33 @@ def test_missing_verified_gain_routes_to_repair_instead_of_permission_failure(mo
     assert result.verified_gain_refs == ()
 
 
+def test_missing_gain_rejects_invalid_receipt_metadata_without_state_change(monkeypatch) -> None:
+    kernel = _arm(monkeypatch)
+    _bind_mutation(kernel)
+    kernel.begin()
+    kernel.record_execution("execution:metadata-validation")
+    kernel.record_test("pytest:metadata-validation", passed=True)
+    kernel.record_adversarial_test("pytest:metadata-validation", passed=True)
+
+    before = kernel.snapshot()
+    with pytest.raises(RuntimeViolation, match="provider-or-kind:locator form"):
+        kernel.record_verification("invalid-reference", passed=True)
+    assert kernel.snapshot() == before
+
+    cyclic = {}
+    cyclic["self"] = cyclic
+    with pytest.raises((TypeError, ValueError)):
+        kernel.record_verification(
+            "verification:cyclic-details", passed=True, details=cyclic
+        )
+    assert kernel.snapshot() == before
+
+    repaired = kernel.record_verification("verification:valid-no-gain", passed=True)
+    assert repaired.phase == "repairing"
+    assert "verified_gain_reference_missing" in repaired.repair_reasons
+    assert "verification" not in repaired.receipt_kinds
+
+
 def test_readback_mismatch_routes_to_repair_without_erasing_execution(monkeypatch) -> None:
     kernel = _arm(monkeypatch)
     _bind_mutation(kernel)
