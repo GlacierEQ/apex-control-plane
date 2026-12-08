@@ -237,6 +237,10 @@ class ApexRuntimeKernel:
                 "context recovery requires at least one recovered source reference"
             )
         context_details = _validated_context_recovery_details(details, refs)
+        # Validate the receipt locator before changing recovered task context.
+        # Otherwise malformed receipt metadata can leave source_refs mutated
+        # even though context recovery is rejected.
+        _require_receipt_ref(reference)
         self.task.source_refs = tuple(dict.fromkeys((*self.task.source_refs, *refs)))
         self._record_receipt("context_recovery", reference, True, context_details)
         self.phase = RuntimePhase.READY
