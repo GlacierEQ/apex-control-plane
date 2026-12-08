@@ -11,6 +11,7 @@ distributed/remote workers require a shared transactional provider backend.
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 import os
 import sqlite3
 import stat
@@ -260,7 +261,7 @@ class GatewayCheckpointStore:
         self._validate_context_application(recovery, application)
         digest = "sha256:" + sha256(_canonical(payload).encode('utf-8')).hexdigest()
         encoded = _canonical(asdict(application))
-        application_digest = "sha256:" + __import__('hashlib').sha256(encoded.encode('utf-8')).hexdigest()
+        application_digest = "sha256:" + sha256(encoded.encode('utf-8')).hexdigest()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
