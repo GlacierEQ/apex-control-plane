@@ -590,6 +590,8 @@ def test_missing_verified_gain_routes_to_repair_instead_of_permission_failure(mo
 
     assert result.phase == "repairing"
     assert "verified_gain_reference_missing" in result.repair_reasons
+    assert "verification" not in result.receipt_kinds
+    assert result.verified_gain_refs == ()
 
 
 def test_readback_mismatch_routes_to_repair_without_erasing_execution(monkeypatch) -> None:
