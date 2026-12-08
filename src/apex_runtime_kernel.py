@@ -361,11 +361,17 @@ class ApexRuntimeKernel:
     ) -> RuntimeSnapshot:
         self._require_phase(RuntimePhase.VERIFYING)
         _require_bool(passed, "passed")
+        # Validate receipt metadata before any lifecycle mutation. In particular,
+        # the missing-gain repair path must not hide malformed references or
+        # unhashable details by transitioning the task into REPAIRING.
+        _require_receipt_ref(reference)
+        verification_details = dict(details or {})
+        _digest_json(verification_details)
         # Validate all success evidence before appending a successful receipt.
         # A malformed gain reference must not leave a partial success record.
         gains = tuple(_validated_receipt_refs(verified_gain_refs)) if passed else ()
         if not passed:
-            self._record_receipt("verification", reference, False, details)
+            self._record_receipt("verification", reference, False, verification_details)
             self._enter_repair("verification_failed")
             return self.snapshot()
 
@@ -377,7 +383,7 @@ class ApexRuntimeKernel:
             self._enter_repair("verified_gain_reference_missing")
             return self.snapshot()
 
-        self._record_receipt("verification", reference, True, details)
+        self._record_receipt("verification", reference, True, verification_details)
 
         self.task.verified_gain_refs.extend(
             ref for ref in gains if ref not in self.task.verified_gain_refs
