@@ -314,14 +314,25 @@ class GatewayCheckpointStore:
             try:
                 self.complete_context_application(context_key, recovery, application)
             except Exception:
+                # A provider/adapter can report an error after the APPLIED
+                # transaction committed. Independently read back before
+                # deciding whether the caller must reconcile.
+                try:
+                    committed = self.read_context_application(context_key)
+                    if committed["state"] == "APPLIED":
+                        self._validate_context_application(recovery, committed["application"])
+                        if committed["application"] == application:
+                            return application
+                except Exception:
+                    # Failed readback is not evidence of a committed effect.
+                    pass
                 # The host effect may already have happened. Preserve a
                 # reconcilable state rather than leaving a misleading RESERVED
                 # row that looks like no application was attempted.
                 try:
                     self.mark_context_application_uncertain(context_key)
                 except GatewayStoreDenied:
-                    # The receipt may have committed before a later failure;
-                    # never downgrade an already-APPLIED record.
+                    # Never downgrade an already-APPLIED record.
                     pass
                 raise
         else:
