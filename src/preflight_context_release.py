@@ -80,16 +80,16 @@ def prepare_context_release(
         mission_id, "context", session_id, snapshot_digest,
     ))
     operation_key = ":".join((mission_id, "model", session_id, invocation_id))
+    # Context application is stable per session and authenticated source snapshot.
+    # Per-turn prompt hashes and invocation IDs belong to the separate release/model receipt.
     application_payload = {
         "schema": "glaciereq.chatgpt-preflight-application.v1",
         "mission_id": mission_id,
         "session_id": session_id,
-        "invocation_id": invocation_id,
         "source_ref": recovery.source_ref,
         "cursor": recovery.cursor,
         "corrections": list(recovery.corrections),
         "facts": list(recovery.facts),
-        "prompt_sha256": prompt_sha256,
     }
     application_ref = "chatgpt-preflight:" + sha256(
         _canonical(application_payload).encode("utf-8")
