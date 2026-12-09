@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -234,15 +235,14 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
             applied.append("apply")
             return self.apply(snapshot)
 
-        complete = self.store.complete_context_application
-
         def fail_receipt_commit(_key, _recovery, _application):
             raise GatewayStoreDenied("simulated receipt persistence interruption")
 
-        self.store.complete_context_application = fail_receipt_commit
-        with self.assertRaisesRegex(GatewayStoreDenied, "receipt persistence interruption"):
-            self.store.apply_context_once(key, recovery, apply_once)
-        self.store.complete_context_application = complete
+        with patch.object(
+            self.store, "complete_context_application", side_effect=fail_receipt_commit
+        ):
+            with self.assertRaisesRegex(GatewayStoreDenied, "receipt persistence interruption"):
+                self.store.apply_context_once(key, recovery, apply_once)
 
         interrupted = self.store.read_context_application(key)
         self.assertEqual(interrupted["state"], "UNCERTAIN")
@@ -271,11 +271,10 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
             complete(_key, _recovery, application)
             raise RuntimeError("connection lost after durable commit")
 
-        self.store.complete_context_application = commit_then_raise
-        try:
+        with patch.object(
+            self.store, "complete_context_application", side_effect=commit_then_raise
+        ):
             result = self.store.apply_context_once(key, recovery, apply_once)
-        finally:
-            self.store.complete_context_application = complete
 
         self.assertEqual(applied, ["apply"])
         self.assertEqual(self.store.read_context_application(key)["state"], "APPLIED")
