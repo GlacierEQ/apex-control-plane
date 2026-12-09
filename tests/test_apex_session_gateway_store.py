@@ -329,6 +329,47 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
         self.assertEqual(row[0], "APPLIED")
 
 
+    def test_new_model_attempt_reuses_same_context_snapshot_application(self):
+        applied = []
+
+        def apply_once(recovery):
+            applied.append(recovery.cursor)
+            return self.apply(recovery)
+
+        def invoke(invocation_id):
+            return run_admitted_session(
+                journal=ExistingJournal(), chat_session_id="stable-chat",
+                kernel=RecordingKernel(), expected_mission_id="case-A",
+                invocation_id=invocation_id, apply_context=apply_once,
+                invoke_model=self.model,
+                resolve_source=lambda ref: self._source(ref),
+                reserve=self.store.reserve, persist=self.store.persist,
+                readback=self.store.readback, context_store=self.store,
+            )
+
+        first = invoke("model-attempt-1")
+        second = invoke("model-attempt-2")
+
+        self.assertEqual(first.text, second.text)
+        self.assertEqual(applied, ["cursor-7"])
+        self.assertEqual(self.invocations, ["case-A", "case-A"])
+        with sqlite3.connect(self.db) as conn:
+            contexts = conn.execute(
+                "SELECT context_key,state FROM apex_context_applications WHERE mission_id='case-A'"
+            ).fetchall()
+            actions = conn.execute(
+                "SELECT operation_key FROM apex_session_gateway_continuations WHERE mission_id='case-A' ORDER BY operation_key"
+            ).fetchall()
+        self.assertEqual(len(contexts), 1)
+        self.assertEqual(contexts[0][1], "APPLIED")
+        self.assertIn("sha256:", contexts[0][0])
+        self.assertEqual(
+            [row[0] for row in actions],
+            ["case-A:model:stable-chat:model-attempt-1",
+             "case-A:model:stable-chat:model-attempt-2"],
+        )
+
+
 
 if __name__ == "__main__":
     unittest.main()
