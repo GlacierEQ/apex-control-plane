@@ -75,7 +75,7 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
             invoke_model=self.model,
             resolve_source=lambda ref: self._source(ref),
             reserve=self.store.reserve, persist=self.store.persist,
-            readback=self.store.readback,
+            readback=self.store.readback, context_store=self.store,
         )
 
     def _source(self, ref):
