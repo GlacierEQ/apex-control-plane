@@ -219,7 +219,7 @@ class SessionGatewayTests(unittest.TestCase):
             run_admitted_session(
                 journal=ExistingJournal(), chat_session_id="new-session-1",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
-                invocation_id="turn-1", apply_context=None,
+                invocation_id="turn-1", apply_context=self.apply,
                 invoke_model=self.model, resolve_source=self.sources.__getitem__,
                 reserve=self.reserve, persist=self.persist, readback=self.readback,
             )
