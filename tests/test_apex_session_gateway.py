@@ -151,6 +151,16 @@ class SessionGatewayTests(unittest.TestCase):
             fact_keys=fact_keys,
         )
 
+    def test_identical_context_snapshot_reuses_application_across_turns(self):
+        first = self.invoke(invocation_id="turn-1")
+        second = self.invoke(invocation_id="turn-2")
+        self.assertEqual(first.text, second.text)
+        self.assertEqual(len(self.context_store.records), 1)
+        self.assertEqual(self.events.count("apply"), 1)
+        self.assertEqual(self.events.count("model"), 2)
+        self.assertEqual(self.events.count("persist"), 2)
+        self.assertEqual(self.events.count("readback"), 2)
+
     def test_context_application_must_match_recovered_source_before_reservation(self):
         base = {
             "mission_id": "case-A",
