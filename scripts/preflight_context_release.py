@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""CLI for authenticated Spiral -> durable APPLIED ChatGPT preflight release."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src.apex_session_gateway import GatewayDenied
+from src.apex_session_gateway_store import GatewayCheckpointStore
+from src.mission_startup import recover_authenticated_mission
+from src.preflight_context_release import prepare_context_release
+
+
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--store", type=Path, required=True)
+    parser.add_argument("--spiral-root", type=Path, required=True)
+    parser.add_argument("--mission-id", required=True)
+    parser.add_argument("--session-id", required=True)
+    parser.add_argument("--invocation-id", required=True)
+    parser.add_argument("--expected-head", required=True)
+    parser.add_argument("--prompt-sha256", required=True)
+    args = parser.parse_args()
+    if not _HEX64.fullmatch(args.expected_head):
+        raise ValueError("expected authenticated 64-hex Spiral head")
+    if not _HEX64.fullmatch(args.prompt_sha256):
+        raise ValueError("expected exact hydrated-prompt SHA-256")
+
+    bridge = ROOT / "scripts" / "chatgpt_context_bridge.py"
+    recovery = recover_authenticated_mission(
+        bridge=bridge,
+        store=args.store,
+        spiral_root=args.spiral_root,
+        mission_id=args.mission_id,
+        session_id=args.session_id,
+    )
+    if recovery.source_ref != "spiral-journal:" + args.expected_head:
+        raise ValueError("authenticated Spiral head changed before preflight application")
+
+    checkpoint_store = GatewayCheckpointStore(
+        args.store / "apex-preflight-checkpoints.db",
+        mission_id=args.mission_id,
+    )
+    receipt = prepare_context_release(
+        recovery,
+        store=checkpoint_store,
+        session_id=args.session_id,
+        invocation_id=args.invocation_id,
+        prompt_sha256=args.prompt_sha256,
+    )
+    print(json.dumps(receipt, sort_keys=True, ensure_ascii=False, allow_nan=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (GatewayDenied, ValueError, OSError, KeyError, TypeError) as exc:
+        print("FAIL_CLOSED: " + str(exc), file=sys.stderr)
+        sys.exit(1)
