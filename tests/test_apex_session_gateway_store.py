@@ -7,9 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 from src.apex_session_gateway import (
     ContextApplication,
