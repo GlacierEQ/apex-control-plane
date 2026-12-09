@@ -29,6 +29,12 @@ class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
 
 
+class TestDurableContextStore:
+    """Unit-test adapter; production callers must supply the real checkpoint store."""
+    def apply_context_once(self, _key, recovery, apply, _reconcile=None):
+        return apply(recovery)
+
+
 USER_MIDDLE = "Correcting the record: I did not instruct the assistant to compromise ATS."
 ASSISTANT_FIRST = "Assistant proposed an unrelated concern about ATS security."
 
@@ -102,6 +108,7 @@ class SessionGatewayTests(unittest.TestCase):
             reserve=self.reserve,
             persist=persist if persist is not None else self.persist,
             readback=readback if readback is not None else self.readback,
+            context_store=TestDurableContextStore(),
         )
 
     def test_context_application_must_match_recovered_source_before_reservation(self):
@@ -208,7 +215,7 @@ class SessionGatewayTests(unittest.TestCase):
             )
 
     def test_recovered_context_without_application_denied_before_reservation(self):
-        with self.assertRaisesRegex(GatewayDenied, "historical context application"):
+        with self.assertRaisesRegex(GatewayDenied, "durable context store"):
             run_admitted_session(
                 journal=ExistingJournal(), chat_session_id="new-session-1",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
