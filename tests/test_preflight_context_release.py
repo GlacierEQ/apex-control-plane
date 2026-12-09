@@ -146,6 +146,49 @@ def test_same_session_snapshot_reuses_context_receipt_across_distinct_invocation
     assert store.readback(second["operation_key"]).operation_key == second["operation_key"]
 
 
+
+def test_different_sessions_do_not_share_context_application_receipts(tmp_path):
+    store = store_at(tmp_path)
+    recovered = recovery()
+    first = prepare_context_release(
+        recovered, store=store, session_id="session-one",
+        invocation_id="invocation-one", prompt_sha256="c" * 64,
+    )
+    second = prepare_context_release(
+        recovered, store=store, session_id="session-two",
+        invocation_id="invocation-two", prompt_sha256="c" * 64,
+    )
+    assert first["context_key"] != second["context_key"]
+    assert first["application_ref"] != second["application_ref"]
+    assert store.read_context_application(first["context_key"])["state"] == "APPLIED"
+    assert store.read_context_application(second["context_key"])["state"] == "APPLIED"
+
+
+def test_changed_authenticated_snapshot_gets_new_context_application(tmp_path):
+    store = store_at(tmp_path)
+    original = recovery()
+    changed = Recovery(
+        mission_id=original.mission_id,
+        source_ref=original.source_ref,
+        cursor="next:different-authenticated-step",
+        corrections=original.corrections,
+        facts=original.facts,
+        material_context_found=True,
+    )
+    first = prepare_context_release(
+        original, store=store, session_id="session-one",
+        invocation_id="invocation-one", prompt_sha256="c" * 64,
+    )
+    second = prepare_context_release(
+        changed, store=store, session_id="session-one",
+        invocation_id="invocation-two", prompt_sha256="d" * 64,
+    )
+    assert first["context_key"] != second["context_key"]
+    assert first["application_ref"] != second["application_ref"]
+    assert store.read_context_application(first["context_key"])["state"] == "APPLIED"
+    assert store.read_context_application(second["context_key"])["state"] == "APPLIED"
+
+
 @pytest.mark.parametrize("prompt_hash", ["", "g" * 64, "a" * 63, "a" * 65])
 def test_invalid_prompt_digest_is_rejected(tmp_path, prompt_hash):
     store = store_at(tmp_path)
