@@ -395,7 +395,9 @@ def run_admitted_session(
             snapshot_digest = sha256(json.dumps(
                 snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")).hexdigest()[:24]
-            context_key = ":".join((mission, "context", session, turn + "--" + snapshot_digest))
+            # Context application is idempotent per session and immutable source snapshot.
+            # invocation_id belongs only to the separate model-action reservation.
+            context_key = ":".join((mission, "context", session, snapshot_digest))
             try:
                 return method(context_key, recovery, apply_context, reconcile_context_application)
             except GatewayDenied:
