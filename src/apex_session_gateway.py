@@ -585,7 +585,7 @@ def run_admitted_session(
         ).encode("utf-8")).hexdigest()[:24]
         # A changed live source snapshot is a distinct application identity;
         # the same snapshot on a retry reuses its APPLIED receipt.
-        context_key = ":".join((mission, "context", session, turn + "--" + snapshot_digest))
+        context_key = ":".join((mission, "context", session, snapshot_digest))
         try:
             return method(context_key, recovery, apply_context, reconcile_context_application)
         except GatewayDenied:
