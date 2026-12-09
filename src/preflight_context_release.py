@@ -90,6 +90,7 @@ def prepare_context_release(
         "cursor": recovery.cursor,
         "corrections": list(recovery.corrections),
         "facts": list(recovery.facts),
+        "material_context_found": recovery.material_context_found,
     }
     application_ref = "chatgpt-preflight:" + sha256(
         _canonical(application_payload).encode("utf-8")
