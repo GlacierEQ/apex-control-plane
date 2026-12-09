@@ -362,7 +362,7 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual(len(contexts), 1)
         self.assertEqual(contexts[0][1], "APPLIED")
-        self.assertIn("sha256:", contexts[0][0])
+        self.assertRegex(contexts[0][0], r"^case-A:context:stable-chat:[0-9a-f]{24}$")
         self.assertEqual(
             [row[0] for row in actions],
             ["case-A:model:stable-chat:model-attempt-1",
