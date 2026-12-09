@@ -380,7 +380,13 @@ def run_admitted_session(
         return output
 
     context_callback = apply_context
-    if context_store is not None:
+    if context_store is None:
+        def require_durable_context(_recovery: Recovery) -> ContextApplication:
+            raise GatewayDenied(
+                "durable context store required for material recovered context"
+            )
+        context_callback = require_durable_context
+    else:
         method = getattr(context_store, "apply_context_once", None)
         if not callable(method):
             raise GatewayDenied("durable context store with apply_context_once required")
