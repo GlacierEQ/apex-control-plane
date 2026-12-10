@@ -109,10 +109,29 @@ def prepare_context_release(
         )
 
     def invoke_preflight(receipt: AdmissionReceipt) -> GatewayModelOutput:
-        recovery = observed.get("recovery")
-        if type(recovery) is not Recovery:
-            raise GatewayDenied("gateway admission did not supply freshly recovered context")
-        application_ref = observed["application_ref"]
+        # Reconstruct identity from the admission receipt, including APPLIED reuse
+        # where the store intentionally does not call apply_context again.
+        recovery = receipt.recovery
+        snapshot = _context_snapshot(recovery)
+        snapshot_digest = sha256(_canonical(snapshot).encode("utf-8")).hexdigest()[:24]
+        application_payload = {
+            "schema": "glaciereq.chatgpt-preflight-application.v1",
+            "mission_id": mission_id,
+            "session_id": session_id,
+            "source_ref": recovery.source_ref,
+            "cursor": recovery.cursor,
+            "corrections": list(recovery.corrections),
+            "facts": list(recovery.facts),
+            "material_context_found": recovery.material_context_found,
+        }
+        application_ref = "chatgpt-preflight:" + sha256(
+            _canonical(application_payload).encode("utf-8")
+        ).hexdigest()
+        context_key = ":".join((mission_id, "context", session_id, snapshot_digest))
+        observed.update(
+            recovery=recovery, snapshot=snapshot, snapshot_digest=snapshot_digest,
+            application_ref=application_ref, context_key=context_key,
+        )
         if (
             receipt.application_ref != application_ref
             or receipt.source_ref != recovery.source_ref
