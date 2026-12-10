@@ -227,7 +227,7 @@ class SessionGatewayTests(unittest.TestCase):
                                       recovery.facts, "application:cursor-bound")
 
         result = execute_with_recovered_context(
-            journal=resumed, chat_session_id="continued-session",
+            journal=FixedRecoveryJournal(resumed), chat_session_id="continued-session",
             kernel=RecordingKernel(), expected_mission_id="case-A",
             apply_context=apply, execute=lambda receipt: receipts.append(receipt) or "applied",
         )
