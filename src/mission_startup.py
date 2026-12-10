@@ -5,7 +5,8 @@ The controlling host must call this entrypoint; no native ChatGPT hook is claime
 import json
 import subprocess
 import sys
-from src.apex_session_gateway import Recovery, GatewayDenied, run_admitted_session
+
+from src.apex_session_gateway import GatewayDenied, run_admitted_session
 
 
 def recover_authenticated_mission(*, bridge, store, spiral_root, mission_id, session_id,
@@ -16,15 +17,13 @@ def recover_authenticated_mission(*, bridge, store, spiral_root, mission_id, ses
                str(spiral_root), "--mission-id", mission_id, "recover", "--session-id", session_id]
     try:
         result = runner(command, capture_output=True, text=True, check=True, timeout=30)
-        # Reject duplicate JSON members that could override source bindings.
         def unique_members(pairs):
             obj = {}
             for key, value in pairs:
                 if key in obj:
-                    raise ValueError('duplicate recovery JSON member')
+                    raise ValueError("duplicate recovery JSON member")
                 obj[key] = value
             return obj
-        # Reject Python's nonstandard NaN/Infinity JSON extensions before context admission.
         def reject_nonfinite(value):
             raise ValueError("non-finite recovery JSON constant")
         payload = json.loads(result.stdout, object_pairs_hook=unique_members,
@@ -41,10 +40,8 @@ def recover_authenticated_mission(*, bridge, store, spiral_root, mission_id, ses
     corrections, facts, cursor = payload.get("corrections"), payload.get("facts"), payload.get("cursor")
     if not isinstance(corrections, list) or any(not isinstance(c, str) or not c.strip() for c in corrections) or not isinstance(facts, dict) or not isinstance(cursor, str):
         raise GatewayDenied("malformed recovered context")
-    # Retain fact provenance in immutable serialized records, not unverified paraphrases.
     if any(not isinstance(k, str) or not isinstance(v, dict) or not isinstance(v.get("source"), str) or not v["source"].strip() for k, v in facts.items()):
         raise GatewayDenied("recovered fact provenance missing")
-    # A resumed inspect cursor must never reach the model without its sourced fact.
     if cursor.startswith("inspect:") and (not cursor[8:] or cursor[8:] not in facts):
         raise GatewayDenied("inspection cursor has no recovered sourced fact")
     if isinstance(required_fact_keys, (str, bytes)) or not isinstance(required_fact_keys, (tuple, list)) or any(
@@ -53,21 +50,44 @@ def recover_authenticated_mission(*, bridge, store, spiral_root, mission_id, ses
         raise GatewayDenied("required fact keys must be a sequence of nonempty strings")
     if not set(required_fact_keys).issubset(facts):
         raise GatewayDenied("required sourced facts missing from recovery")
+    from src.apex_session_gateway import Recovery
     fact_records = tuple(json.dumps({"key": k, "record": facts[k]}, sort_keys=True) for k in sorted(facts))
     return Recovery(mission_id, payload["source_ref"], cursor, tuple(corrections),
                     fact_records, bool(cursor or corrections or facts))
 
 
+class _LiveAuthenticatedJournal:
+    """Re-open authenticated Spiral state inside every APEX admission."""
+
+    def __init__(self, *, bridge, store, spiral_root, mission_id, session_id,
+                 required_fact_keys, runner):
+        self.bridge = bridge
+        self.store = store
+        self.spiral_root = spiral_root
+        self.mission_id = mission_id
+        self.session_id = session_id
+        self.required_fact_keys = required_fact_keys
+        self.runner = runner
+
+    def recover(self, chat_session_id, expected_mission_id):
+        if chat_session_id != self.session_id or expected_mission_id != self.mission_id:
+            raise GatewayDenied("live journal identity differs from owner-bound session")
+        return recover_authenticated_mission(
+            bridge=self.bridge, store=self.store, spiral_root=self.spiral_root,
+            mission_id=self.mission_id, session_id=self.session_id,
+            required_fact_keys=self.required_fact_keys, runner=self.runner)
+
+
 def run_authenticated_mission(*, bridge, store, spiral_root, mission_id, session_id,
                               invocation_id, apply_context, invoke_model, resolve_source,
                               reserve, persist, readback, context_store, required_fact_keys=(), runner=subprocess.run):
-    """Recover first, then require source-matched application and durable readback."""
-    recovered = recover_authenticated_mission(
+    """Defer authenticated recovery to gateway admission; never pass a cached snapshot."""
+    journal = _LiveAuthenticatedJournal(
         bridge=bridge, store=store, spiral_root=spiral_root,
         mission_id=mission_id, session_id=session_id,
         required_fact_keys=required_fact_keys, runner=runner)
     return run_admitted_session(
-        journal=recovered, chat_session_id=session_id, kernel=None,
+        journal=journal, chat_session_id=session_id, kernel=None,
         expected_mission_id=mission_id, invocation_id=invocation_id,
         apply_context=apply_context, invoke_model=invoke_model,
         resolve_source=resolve_source, reserve=reserve, persist=persist,
