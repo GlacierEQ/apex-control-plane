@@ -52,8 +52,7 @@ def store_at(tmp_path):
 
 def test_preflight_release_applies_context_then_reads_back_both_receipts(tmp_path):
     store = store_at(tmp_path)
-    result = prepare_context_release(
-        recovery(), store=store, session_id="session-one",
+    result = prepare_context_release(live_journal(), mission_id="glaciereq-chatgpt-context-enforcement", store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
     assert result["status"] == "PREFLIGHT_CONTEXT_APPLIED"
@@ -85,13 +84,11 @@ def test_duplicate_preflight_invocation_never_replays(tmp_path):
 
 def test_changed_prompt_cannot_reuse_existing_invocation_receipt(tmp_path):
     store = store_at(tmp_path)
-    first = prepare_context_release(
-        recovery(), store=store, session_id="session-one",
+    first = prepare_context_release(live_journal(), mission_id="glaciereq-chatgpt-context-enforcement", store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
     with pytest.raises(GatewayDenied, match="already reserved"):
-        prepare_context_release(
-            recovery(), store=store, session_id="session-one",
+        prepare_context_release(live_journal(), mission_id="glaciereq-chatgpt-context-enforcement", store=store, session_id="session-one",
             invocation_id="invocation-one", prompt_sha256="d" * 64,
         )
     assert store.read_context_application(first["context_key"])["state"] == "APPLIED"
@@ -116,8 +113,7 @@ def test_interrupted_reserved_context_requires_reconciliation(tmp_path):
         mission_id=recovered.mission_id,
     )
     with pytest.raises(GatewayStoreDenied, match="reconciliation required"):
-        prepare_context_release(
-            recovered, store=restarted, session_id="session-one",
+        prepare_context_release(live_journal(recovered), mission_id=recovered.mission_id, store=restarted, session_id="session-one",
             invocation_id="invocation-one", prompt_sha256="c" * 64,
         )
     assert restarted.read_context_application(context_key)["state"] == "RESERVED"
@@ -125,8 +121,7 @@ def test_interrupted_reserved_context_requires_reconciliation(tmp_path):
 
 def test_tampered_application_receipt_fails_independent_readback(tmp_path):
     store = store_at(tmp_path)
-    result = prepare_context_release(
-        recovery(), store=store, session_id="session-one",
+    result = prepare_context_release(live_journal(), mission_id="glaciereq-chatgpt-context-enforcement", store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
     with sqlite3.connect(store.path) as db:
@@ -142,12 +137,10 @@ def test_tampered_application_receipt_fails_independent_readback(tmp_path):
 def test_same_session_snapshot_reuses_context_receipt_across_distinct_invocations(tmp_path):
     store = store_at(tmp_path)
     recovered = recovery()
-    first = prepare_context_release(
-        recovered, store=store, session_id="session-one",
+    first = prepare_context_release(live_journal(recovered), mission_id=recovered.mission_id, store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
-    second = prepare_context_release(
-        recovered, store=store, session_id="session-one",
+    second = prepare_context_release(live_journal(recovered), mission_id=recovered.mission_id, store=store, session_id="session-one",
         invocation_id="invocation-two", prompt_sha256="d" * 64,
     )
     assert first["context_key"] == second["context_key"]
@@ -163,12 +156,10 @@ def test_same_session_snapshot_reuses_context_receipt_across_distinct_invocation
 def test_different_sessions_do_not_share_context_application_receipts(tmp_path):
     store = store_at(tmp_path)
     recovered = recovery()
-    first = prepare_context_release(
-        recovered, store=store, session_id="session-one",
+    first = prepare_context_release(live_journal(recovered), mission_id=recovered.mission_id, store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
-    second = prepare_context_release(
-        recovered, store=store, session_id="session-two",
+    second = prepare_context_release(live_journal(recovered), mission_id=recovered.mission_id, store=store, session_id="session-two",
         invocation_id="invocation-two", prompt_sha256="c" * 64,
     )
     assert first["context_key"] != second["context_key"]
@@ -188,12 +179,10 @@ def test_changed_authenticated_snapshot_gets_new_context_application(tmp_path):
         facts=original.facts,
         material_context_found=True,
     )
-    first = prepare_context_release(
-        original, store=store, session_id="session-one",
+    first = prepare_context_release(live_journal(original), mission_id=original.mission_id, store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
-    second = prepare_context_release(
-        changed, store=store, session_id="session-one",
+    second = prepare_context_release(live_journal(changed), mission_id=changed.mission_id, store=store, session_id="session-one",
         invocation_id="invocation-two", prompt_sha256="d" * 64,
     )
     assert first["context_key"] != second["context_key"]
@@ -206,7 +195,6 @@ def test_changed_authenticated_snapshot_gets_new_context_application(tmp_path):
 def test_invalid_prompt_digest_is_rejected(tmp_path, prompt_hash):
     store = store_at(tmp_path)
     with pytest.raises(GatewayDenied, match="prompt SHA-256"):
-        prepare_context_release(
-            recovery(), store=store, session_id="session-one",
+        prepare_context_release(live_journal(), mission_id="glaciereq-chatgpt-context-enforcement", store=store, session_id="session-one",
             invocation_id="invocation-one", prompt_sha256=prompt_hash,
         )
