@@ -25,6 +25,17 @@ class ExistingJournal:
         return Recovery(mission_id="case-A", source_ref="original:user:middle", cursor="cursor-7", corrections=("preserve the complete mission scope",), facts=(), material_context_found=True)
 
 
+class FixedRecoveryJournal:
+    """Live-read test adapter for a fixed, explicitly source-bound snapshot."""
+    def __init__(self, recovery):
+        self._recovery = recovery
+        self.calls = []
+
+    def recover(self, session, mission, **kwargs):
+        self.calls.append((session, mission, kwargs))
+        return self._recovery
+
+
 class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
 
@@ -144,12 +155,33 @@ class SessionGatewayTests(unittest.TestCase):
                 self.assertEqual(self.reservations, set())
                 self.assertEqual(self.saved, {})
 
+    def test_cached_recovery_object_is_rejected_without_live_journal(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        cached = Recovery("new-mission", "spiral-journal:empty", "", (), (), False)
+        with self.assertRaisesRegex(GatewayDenied, "live journal.recover"):
+            execute_with_recovered_context(
+                journal=cached, chat_session_id="new-session",
+                kernel=RecordingKernel(), expected_mission_id="new-mission",
+                apply_context=None, execute=lambda _: self.fail("cached recovery executed"),
+            )
+
+    def test_live_empty_retrieval_must_still_identify_source(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        empty_without_source = Recovery("new-mission", "", "", (), (), False)
+        with self.assertRaisesRegex(GatewayDenied, "identify the consulted source"):
+            execute_with_recovered_context(
+                journal=FixedRecoveryJournal(empty_without_source),
+                chat_session_id="new-session", kernel=RecordingKernel(),
+                expected_mission_id="new-mission", apply_context=None,
+                execute=lambda _: self.fail("unproven empty retrieval executed"),
+            )
+
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
         from src.apex_session_gateway import execute_with_recovered_context
-        fresh = Recovery("new-mission", "", "", (), (), False)
+        fresh = Recovery("new-mission", "spiral-journal:empty", "", (), (), False)
         receipts = []
         result = execute_with_recovered_context(
-            journal=fresh, chat_session_id="new-session", kernel=RecordingKernel(),
+            journal=FixedRecoveryJournal(fresh), chat_session_id="new-session", kernel=RecordingKernel(),
             expected_mission_id="new-mission", apply_context=None,
             execute=lambda receipt: receipts.append(receipt) or "admitted",
         )
@@ -161,7 +193,7 @@ class SessionGatewayTests(unittest.TestCase):
     def test_fresh_mission_runs_full_gateway_and_persists_without_fake_application(self):
         fresh = Recovery("new-mission", "", "", (), (), False)
         result = run_admitted_session(
-            journal=fresh, chat_session_id="fresh-session", kernel=RecordingKernel(),
+            journal=FixedRecoveryJournal(fresh), chat_session_id="fresh-session", kernel=RecordingKernel(),
             expected_mission_id="new-mission", invocation_id="fresh-turn",
             apply_context=None,
             invoke_model=lambda receipt: GatewayModelOutput("fresh response", (), (), ()),
@@ -180,7 +212,7 @@ class SessionGatewayTests(unittest.TestCase):
                            (), (), False)
         with self.assertRaisesRegex(GatewayDenied, "historical context application"):
             execute_with_recovered_context(
-                journal=resumed, chat_session_id="continued-session",
+                journal=FixedRecoveryJournal(resumed), chat_session_id="continued-session",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
                 apply_context=None,
                 execute=lambda _: self.fail("cursor-only resumption bypassed application"),
@@ -209,7 +241,7 @@ class SessionGatewayTests(unittest.TestCase):
                               ("preserve the complete mission scope",), (), False)
         with self.assertRaisesRegex(GatewayDenied, "historical context application"):
             execute_with_recovered_context(
-                journal=mislabeled, chat_session_id="new-session", kernel=RecordingKernel(),
+                journal=FixedRecoveryJournal(mislabeled), chat_session_id="new-session", kernel=RecordingKernel(),
                 expected_mission_id="case-A", apply_context=None,
                 execute=lambda _: self.fail("executor must not run"),
             )
