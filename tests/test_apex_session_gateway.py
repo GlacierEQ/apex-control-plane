@@ -191,7 +191,7 @@ class SessionGatewayTests(unittest.TestCase):
         self.assertIsNone(receipts[0].application)
 
     def test_fresh_mission_runs_full_gateway_and_persists_without_fake_application(self):
-        fresh = Recovery("new-mission", "", "", (), (), False)
+        fresh = Recovery("new-mission", "spiral-journal:" + "a" * 64, "", (), (), False)
         result = run_admitted_session(
             journal=FixedRecoveryJournal(fresh), chat_session_id="fresh-session", kernel=RecordingKernel(),
             expected_mission_id="new-mission", invocation_id="fresh-turn",
