@@ -30,6 +30,18 @@ def recovery():
     )
 
 
+class LiveJournal:
+    def __init__(self, value):
+        self.value = value
+        self.calls = 0
+    def recover(self, session_id, mission_id):
+        self.calls += 1
+        assert mission_id == self.value.mission_id
+        return self.value
+
+def live_journal(value=None):
+    return LiveJournal(value or recovery())
+
 def store_at(tmp_path):
     tmp_path.chmod(0o700)
     return GatewayCheckpointStore(
@@ -61,12 +73,13 @@ def test_preflight_release_applies_context_then_reads_back_both_receipts(tmp_pat
 def test_duplicate_preflight_invocation_never_replays(tmp_path):
     store = store_at(tmp_path)
     kwargs = dict(
+        mission_id="glaciereq-chatgpt-context-enforcement",
         store=store, session_id="session-one",
         invocation_id="invocation-one", prompt_sha256="c" * 64,
     )
-    first = prepare_context_release(recovery(), **kwargs)
+    first = prepare_context_release(live_journal(), **kwargs)
     with pytest.raises(GatewayDenied, match="already reserved"):
-        prepare_context_release(recovery(), **kwargs)
+        prepare_context_release(live_journal(), **kwargs)
     assert store.read_context_application(first["context_key"])["state"] == "APPLIED"
 
 
