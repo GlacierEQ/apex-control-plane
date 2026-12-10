@@ -56,38 +56,34 @@ def execute_with_recovered_context(
     apply_context: Callable[[Any], ContextApplication] | None,
     fact_keys: Sequence[str] = (),
 ) -> Any:
-    """Recover, apply, then execute -- all from host-supplied objects.
+    """Recover live source state on every turn, apply it, then execute.
 
-    The journal supplies recovery through a ``recover(session, mission)``
-    method, a ``recovery`` attribute, or by being a Recovery itself.
-    This replaces the deleted admission module with a local, minimal
-    equivalent; it does not resurrect that module.
+    A cached Recovery object or recovery attribute cannot substitute for a
+    fresh journal read. Even an empty result must identify the consulted
+    source so provenance is explicit.
     """
     # Explicitly requested fact keys must be recovered, not silently dropped.
-    # This bridge accepts already-admitted Recovery snapshots as well as hosts
-    # with a fact-key-aware journal recovery method.
+    # Reused state may supplement this read but cannot skip it.
     if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
         raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
     if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    if isinstance(journal, Recovery):
-        recovery = journal
-    elif hasattr(journal, "recover"):
-        if requested_facts:
-            try:
-                recovery = journal.recover(chat_session_id, expected_mission_id,
-                                           fact_keys=requested_facts)
-            except TypeError as exc:
-                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
-        else:
-            recovery = journal.recover(chat_session_id, expected_mission_id)
-    elif hasattr(journal, "recovery"):
-        recovery = journal.recovery
+    recover = getattr(journal, "recover", None)
+    if not callable(recover):
+        raise GatewayDenied("live journal.recover callback required on every turn")
+    if requested_facts:
+        try:
+            recovery = recover(chat_session_id, expected_mission_id,
+                               fact_keys=requested_facts)
+        except TypeError as exc:
+            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
     else:
-        raise GatewayDenied("journal supplies no recoverable context")
+        recovery = recover(chat_session_id, expected_mission_id)
     if not isinstance(recovery, Recovery):
         raise GatewayDenied("recovered context must be a Recovery")
+    if not isinstance(recovery.source_ref, str) or not recovery.source_ref.strip():
+        raise GatewayDenied("context pull must identify the consulted source, including empty results")
     if recovery.mission_id != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
     if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
