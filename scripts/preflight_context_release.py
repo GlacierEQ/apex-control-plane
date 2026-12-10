@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""CLI for authenticated Spiral -> durable APPLIED ChatGPT preflight release."""
+"""CLI for fresh authenticated Spiral -> durable APPLIED ChatGPT preflight release."""
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,11 +14,23 @@ sys.path.insert(0, str(ROOT))
 
 from src.apex_session_gateway import GatewayDenied
 from src.apex_session_gateway_store import GatewayCheckpointStore
-from src.mission_startup import recover_authenticated_mission
+from src.mission_startup import _LiveAuthenticatedJournal
 from src.preflight_context_release import prepare_context_release
 
-
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class _ExpectedHeadJournal:
+    """Bind each live read to the operator-supplied authenticated head."""
+    def __init__(self, journal, expected_head: str):
+        self._journal = journal
+        self._expected_source = "spiral-journal:" + expected_head
+
+    def recover(self, chat_session_id: str, expected_mission_id: str):
+        recovery = self._journal.recover(chat_session_id, expected_mission_id)
+        if recovery.source_ref != self._expected_source:
+            raise GatewayDenied("authenticated Spiral head changed before preflight application")
+        return recovery
 
 
 def main() -> None:
@@ -35,24 +48,24 @@ def main() -> None:
     if not _HEX64.fullmatch(args.prompt_sha256):
         raise ValueError("expected exact hydrated-prompt SHA-256")
 
-    bridge = ROOT / "scripts" / "chatgpt_context_bridge.py"
-    recovery = recover_authenticated_mission(
-        bridge=bridge,
+    journal = _LiveAuthenticatedJournal(
+        bridge=ROOT / "scripts" / "chatgpt_context_bridge.py",
         store=args.store,
         spiral_root=args.spiral_root,
         mission_id=args.mission_id,
         session_id=args.session_id,
+        required_fact_keys=(),
+        runner=subprocess.run,
     )
-    if recovery.source_ref != "spiral-journal:" + args.expected_head:
-        raise ValueError("authenticated Spiral head changed before preflight application")
-
+    journal = _ExpectedHeadJournal(journal, args.expected_head)
     checkpoint_store = GatewayCheckpointStore(
         args.store / "apex-preflight-checkpoints.db",
         mission_id=args.mission_id,
     )
     receipt = prepare_context_release(
-        recovery,
+        journal,
         store=checkpoint_store,
+        mission_id=args.mission_id,
         session_id=args.session_id,
         invocation_id=args.invocation_id,
         prompt_sha256=args.prompt_sha256,
