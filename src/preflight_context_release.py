@@ -1,8 +1,7 @@
-"""Bind authenticated Spiral recovery to a durable ChatGPT preflight release.
+"""Bind fresh authenticated Spiral recovery to a durable ChatGPT preflight release.
 
 This records a local preflight preparation, not a native ChatGPT model invocation.
-The browser consumer may release the hydrated prompt only after this receipt is
-APPLIED and independently read back from the owner-private checkpoint store.
+The controlling host must invoke this entrypoint; no native ChatGPT hook is claimed.
 """
 from __future__ import annotations
 
@@ -19,7 +18,6 @@ from .apex_session_gateway import (
     Recovery,
     run_admitted_session,
 )
-
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -57,16 +55,17 @@ def _context_snapshot(recovery: Recovery) -> dict[str, Any]:
 
 
 def prepare_context_release(
-    recovery: Recovery,
+    journal: Any,
     *,
     store: Any,
+    mission_id: str,
     session_id: str,
     invocation_id: str,
     prompt_sha256: str,
 ) -> dict[str, Any]:
-    """Apply authenticated context once, then persist/read back the release digest."""
-    snapshot = _context_snapshot(recovery)
-    mission_id = recovery.mission_id
+    """Recover inside gateway admission, apply once, then verify both durable receipts."""
+    if type(mission_id) is not str or not mission_id.strip():
+        raise GatewayDenied("explicit mission identity required")
     if getattr(store, "mission_id", None) != mission_id:
         raise GatewayDenied("checkpoint store belongs to a different mission")
     for name, value in (("session_id", session_id), ("invocation_id", invocation_id)):
@@ -75,43 +74,45 @@ def prepare_context_release(
     if type(prompt_sha256) is not str or not _HEX64.fullmatch(prompt_sha256):
         raise GatewayDenied("exact hydrated-prompt SHA-256 required")
 
-    snapshot_digest = sha256(_canonical(snapshot).encode("utf-8")).hexdigest()[:24]
-    context_key = ":".join((
-        mission_id, "context", session_id, snapshot_digest,
-    ))
-    operation_key = ":".join((mission_id, "model", session_id, invocation_id))
-    # Context application is stable per session and authenticated source snapshot.
-    # Per-turn prompt hashes and invocation IDs belong to the separate release/model receipt.
-    application_payload = {
-        "schema": "glaciereq.chatgpt-preflight-application.v1",
-        "mission_id": mission_id,
-        "session_id": session_id,
-        "source_ref": recovery.source_ref,
-        "cursor": recovery.cursor,
-        "corrections": list(recovery.corrections),
-        "facts": list(recovery.facts),
-        "material_context_found": recovery.material_context_found,
-    }
-    application_ref = "chatgpt-preflight:" + sha256(
-        _canonical(application_payload).encode("utf-8")
-    ).hexdigest()
     observed: dict[str, Any] = {}
 
-    def apply_context(current: Recovery) -> ContextApplication:
-        if _context_snapshot(current) != snapshot:
-            raise GatewayDenied("recovered source snapshot changed before application")
-        application = ContextApplication(
-            mission_id=current.mission_id,
-            source_ref=current.source_ref,
-            cursor=current.cursor,
-            corrections=current.corrections,
-            facts=current.facts,
+    def apply_context(recovery: Recovery) -> ContextApplication:
+        snapshot = _context_snapshot(recovery)
+        if recovery.mission_id != mission_id:
+            raise GatewayDenied("fresh recovery belongs to a different mission")
+        snapshot_digest = sha256(_canonical(snapshot).encode("utf-8")).hexdigest()[:24]
+        application_payload = {
+            "schema": "glaciereq.chatgpt-preflight-application.v1",
+            "mission_id": mission_id,
+            "session_id": session_id,
+            "source_ref": recovery.source_ref,
+            "cursor": recovery.cursor,
+            "corrections": list(recovery.corrections),
+            "facts": list(recovery.facts),
+            "material_context_found": recovery.material_context_found,
+        }
+        application_ref = "chatgpt-preflight:" + sha256(
+            _canonical(application_payload).encode("utf-8")
+        ).hexdigest()
+        context_key = ":".join((mission_id, "context", session_id, snapshot_digest))
+        observed.update(
+            recovery=recovery, snapshot=snapshot, snapshot_digest=snapshot_digest,
+            application_ref=application_ref, context_key=context_key,
+        )
+        return ContextApplication(
+            mission_id=recovery.mission_id,
+            source_ref=recovery.source_ref,
+            cursor=recovery.cursor,
+            corrections=recovery.corrections,
+            facts=recovery.facts,
             application_ref=application_ref,
         )
-        observed["application_ref"] = application.application_ref
-        return application
 
     def invoke_preflight(receipt: AdmissionReceipt) -> GatewayModelOutput:
+        recovery = observed.get("recovery")
+        if type(recovery) is not Recovery:
+            raise GatewayDenied("gateway admission did not supply freshly recovered context")
+        application_ref = observed["application_ref"]
         if (
             receipt.application_ref != application_ref
             or receipt.source_ref != recovery.source_ref
@@ -143,8 +144,9 @@ def prepare_context_release(
     def reject_unexpected_source(_source_ref: str):
         raise GatewayDenied("preflight release does not accept model-authored source attributions")
 
-    output = run_admitted_session(
-        journal=recovery,
+    operation_key = ":".join((mission_id, "model", session_id, invocation_id))
+    run_admitted_session(
+        journal=journal,
         chat_session_id=session_id,
         kernel=None,
         expected_mission_id=mission_id,
@@ -157,18 +159,21 @@ def prepare_context_release(
         readback=store.readback,
         context_store=store,
     )
+
+    recovery = observed.get("recovery")
+    if type(recovery) is not Recovery:
+        raise GatewayDenied("fresh recovery was not observed during gateway admission")
+    context_key = observed["context_key"]
+    application = ContextApplication(
+        mission_id=mission_id,
+        source_ref=recovery.source_ref,
+        cursor=recovery.cursor,
+        corrections=recovery.corrections,
+        facts=recovery.facts,
+        application_ref=observed["application_ref"],
+    )
     context_receipt = store.read_context_application(context_key)
-    if (
-        context_receipt.get("state") != "APPLIED"
-        or context_receipt.get("application") != ContextApplication(
-            mission_id=mission_id,
-            source_ref=recovery.source_ref,
-            cursor=recovery.cursor,
-            corrections=recovery.corrections,
-            facts=recovery.facts,
-            application_ref=application_ref,
-        )
-    ):
+    if context_receipt.get("state") != "APPLIED" or context_receipt.get("application") != application:
         raise GatewayDenied("independent APPLIED context receipt readback failed")
 
     checkpoint = store.readback(operation_key)
@@ -176,14 +181,15 @@ def prepare_context_release(
         checkpoint_payload = json.loads(checkpoint.response_text)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         raise GatewayDenied("preflight continuation checkpoint is invalid") from exc
+    expected_payload = observed.get("preflight_action")
     if (
         checkpoint.operation_key != operation_key
         or checkpoint.mission_id != mission_id
         or checkpoint.source_ref != recovery.source_ref
         or checkpoint.cursor != recovery.cursor
-        or checkpoint_payload != observed.get("preflight_action")
+        or checkpoint_payload != expected_payload
         or checkpoint_payload.get("prompt_sha256") != prompt_sha256
-        or checkpoint_payload.get("application_ref") != application_ref
+        or checkpoint_payload.get("application_ref") != observed["application_ref"]
     ):
         raise GatewayDenied("independent preflight checkpoint readback mismatch")
 
@@ -210,7 +216,7 @@ def prepare_context_release(
         "prompt_sha256": prompt_sha256,
         "context_key": context_key,
         "context_application_state": context_receipt["state"],
-        "application_ref": application_ref,
+        "application_ref": observed["application_ref"],
         "operation_key": operation_key,
         "checkpoint_digest": checkpoint.digest,
         "preflight_release_prepared": True,
