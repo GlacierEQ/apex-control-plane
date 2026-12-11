@@ -23,6 +23,17 @@ class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
     pass
 
+class StaticJournal:
+    """Test adapter that returns a recovery only through the live callback."""
+    def __init__(self, recovery):
+        self._recovery = recovery
+        self.calls = []
+
+    def recover(self, session, mission, **kwargs):
+        self.calls.append((session, mission, kwargs))
+        return self._recovery
+
+
 
 USER_MIDDLE = "Correcting the record: I did not instruct the assistant to compromise ATS."
 ASSISTANT_FIRST = "Assistant proposed an unrelated concern about ATS security."
@@ -37,6 +48,24 @@ def assertion(ref, speaker, text):
 
 
 class SessionGatewayTests(unittest.TestCase):
+    def test_cached_recovery_and_recovery_attribute_are_rejected_before_execution(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        cached = Recovery("case-A", "spiral-journal:head", "cursor-1",
+                          ("correction",), (), True)
+        class CachedJournal:
+            recovery = cached
+        for journal in (cached, CachedJournal()):
+            with self.subTest(journal_type=type(journal).__name__):
+                called = []
+                with self.assertRaisesRegex(GatewayDenied, "live authenticated journal recover callback"):
+                    execute_with_recovered_context(
+                        journal=journal, chat_session_id="fresh-session",
+                        kernel=RecordingKernel(), expected_mission_id="case-A",
+                        apply_context=self.apply,
+                        execute=lambda receipt: called.append(receipt),
+                    )
+                self.assertEqual(called, [])
+
     def setUp(self):
         self.events = []
         self.reservations = set()
@@ -137,7 +166,7 @@ class SessionGatewayTests(unittest.TestCase):
         fresh = Recovery("new-mission", "", "", (), (), False)
         receipts = []
         result = execute_with_recovered_context(
-            journal=fresh, chat_session_id="new-session", kernel=RecordingKernel(),
+            journal=StaticJournal(fresh), chat_session_id="new-session", kernel=RecordingKernel(),
             expected_mission_id="new-mission", apply_context=None,
             execute=lambda receipt: receipts.append(receipt) or "admitted",
         )
@@ -168,7 +197,7 @@ class SessionGatewayTests(unittest.TestCase):
                            (), (), False)
         with self.assertRaisesRegex(GatewayDenied, "historical context application"):
             execute_with_recovered_context(
-                journal=resumed, chat_session_id="continued-session",
+                journal=StaticJournal(resumed), chat_session_id="continued-session",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
                 apply_context=None,
                 execute=lambda _: self.fail("cursor-only resumption bypassed application"),
