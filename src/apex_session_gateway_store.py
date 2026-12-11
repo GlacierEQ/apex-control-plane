@@ -89,6 +89,16 @@ class GatewayCheckpointStore:
             ).fetchall()}
             if "application_digest" not in context_columns:
                 db.execute("ALTER TABLE apex_context_applications ADD COLUMN application_digest TEXT")
+            if "updated_at" not in context_columns:
+                # Older owner-private stores may predate the updated_at column.
+                # SQLite cannot add a non-constant datetime default, so add the
+                # nullable column, backfill existing rows, and timestamp new
+                # reservations explicitly in reserve_context_application.
+                db.execute("ALTER TABLE apex_context_applications ADD COLUMN updated_at TEXT")
+                db.execute(
+                    "UPDATE apex_context_applications SET updated_at=datetime('now') "
+                    "WHERE updated_at IS NULL"
+                )
 
     def _check_private_path(self, *, create: bool = False) -> None:
         parent = self.path.parent
@@ -207,7 +217,8 @@ class GatewayCheckpointStore:
             db.execute("BEGIN IMMEDIATE")
             result = db.execute(
                 "INSERT OR IGNORE INTO apex_context_applications "
-                "(context_key,mission_id,snapshot_digest,state) VALUES (?,?,?,'RESERVED')",
+                "(context_key,mission_id,snapshot_digest,state,updated_at) "
+                "VALUES (?,?,?,'RESERVED',datetime('now'))",
                 (context_key, self.mission_id, digest),
             )
             row = db.execute(
