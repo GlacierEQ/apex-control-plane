@@ -174,7 +174,7 @@ class SessionGatewayTests(unittest.TestCase):
 
     def test_live_empty_recovery_must_identify_consulted_source(self):
         from src.apex_session_gateway import execute_with_recovered_context
-        empty = Recovery("new-mission", "", "", (), (), False)
+        empty = Recovery("new-mission", "spiral-journal:empty", "", (), (), False)
         with self.assertRaisesRegex(GatewayDenied, "identify the consulted source"):
             execute_with_recovered_context(
                 journal=StaticJournal(empty), chat_session_id="session",
@@ -184,7 +184,7 @@ class SessionGatewayTests(unittest.TestCase):
 
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
         from src.apex_session_gateway import execute_with_recovered_context
-        fresh = Recovery("new-mission", "", "", (), (), False)
+        fresh = Recovery("new-mission", "spiral-journal:empty", "", (), (), False)
         receipts = []
         result = execute_with_recovered_context(
             journal=StaticJournal(fresh), chat_session_id="new-session", kernel=RecordingKernel(),
