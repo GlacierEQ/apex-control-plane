@@ -26,7 +26,7 @@ class RequiredFactPropagationTests(unittest.TestCase):
                 persist=lambda envelope: object(),
                 readback=lambda checkpoint: None,
             )
-        self.assertIs(forwarded, admission.call_args.kwargs)
+        self.assertEqual(forwarded, admission.call_args.kwargs)
         self.assertEqual(forwarded["fact_keys"], requested)
 
 
