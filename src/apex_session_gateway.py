@@ -71,23 +71,20 @@ def execute_with_recovered_context(
     requested_facts = tuple(fact_keys)
     if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    if isinstance(journal, Recovery):
-        recovery = journal
-    elif hasattr(journal, "recover"):
-        if requested_facts:
-            try:
-                recovery = journal.recover(chat_session_id, expected_mission_id,
-                                           fact_keys=requested_facts)
-            except TypeError as exc:
-                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
-        else:
-            recovery = journal.recover(chat_session_id, expected_mission_id)
-    elif hasattr(journal, "recovery"):
-        recovery = journal.recovery
+    recover = getattr(journal, "recover", None)
+    if not callable(recover):
+        raise GatewayDenied("live journal.recover callback required on every turn")
+    if requested_facts:
+        try:
+            recovery = recover(chat_session_id, expected_mission_id, fact_keys=requested_facts)
+        except TypeError as exc:
+            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
     else:
-        raise GatewayDenied("journal supplies no recoverable context")
-    if not isinstance(recovery, Recovery):
-        raise GatewayDenied("recovered context must be a Recovery")
+        recovery = recover(chat_session_id, expected_mission_id)
+    if type(recovery) is not Recovery:
+        raise GatewayDenied("recovered context must be an exact Recovery")
+    if not isinstance(recovery.source_ref, str) or not recovery.source_ref.strip():
+        raise GatewayDenied("fresh recovery must identify the consulted source, including empty results")
     if recovery.mission_id != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
     if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
