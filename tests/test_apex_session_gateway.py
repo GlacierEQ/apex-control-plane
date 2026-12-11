@@ -48,6 +48,25 @@ def assertion(ref, speaker, text):
 
 
 class SessionGatewayTests(unittest.TestCase):
+    def test_requested_fact_keys_are_deduplicated_in_stable_order(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        recovery = Recovery("case-A", "spiral-journal:head", "cursor-1",
+                            ("correction",), ("alpha", "beta"), True)
+        journal = StaticJournal(recovery)
+        receipts = []
+        result = execute_with_recovered_context(
+            journal=journal, chat_session_id="fresh-session",
+            kernel=RecordingKernel(), expected_mission_id="case-A",
+            fact_keys=("beta", "alpha", "beta", "alpha"),
+            apply_context=lambda r: ContextApplication(
+                r.mission_id, r.source_ref, r.cursor, r.corrections,
+                r.facts, "application:deduplicated"),
+            execute=lambda receipt: receipts.append(receipt) or "admitted",
+        )
+        self.assertEqual(result, "admitted")
+        self.assertEqual(journal.calls[0][2]["fact_keys"], ("beta", "alpha"))
+        self.assertEqual(len(receipts), 1)
+
     def test_cached_recovery_and_recovery_attribute_are_rejected_before_execution(self):
         from src.apex_session_gateway import execute_with_recovered_context
         cached = Recovery("case-A", "spiral-journal:head", "cursor-1",
