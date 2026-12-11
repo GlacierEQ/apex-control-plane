@@ -18,10 +18,15 @@ class PreflightRequiredFactKeyTests(unittest.TestCase):
                 captured.update(kwargs)
 
             def recover(self, session_id, mission_id, *, fact_keys=()):
-                captured["forwarded_fact_keys"] = fact_keys
+                # Mirror the production adapter: constructor-required keys are
+                # merged with per-call keys before authenticated recovery.
+                requested = tuple(dict.fromkeys((
+                    *captured["required_fact_keys"], *fact_keys
+                )))
+                captured["forwarded_fact_keys"] = requested
                 return Recovery(
                     mission_id, "spiral-journal:" + head, "resume:cursor",
-                    facts=tuple(fact_keys),
+                    facts=tuple(requested),
                 )
 
         argv = [
