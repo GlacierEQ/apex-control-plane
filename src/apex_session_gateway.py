@@ -67,7 +67,7 @@ def execute_with_recovered_context(
     # with a fact-key-aware journal recovery method.
     if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
         raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
-    requested_facts = tuple(fact_keys)
+    requested_facts = tuple(dict.fromkeys(fact_keys))  # stable deduplication preserves caller priority
     if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
     # A cached Recovery or .recovery attribute cannot prove that the journal
