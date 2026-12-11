@@ -82,6 +82,25 @@ class GatewaySQLiteIntegrationTests(unittest.TestCase):
         from src.apex_session_gateway import OriginRecord
         return OriginRecord("user", self.source[ref])
 
+    def test_legacy_context_table_migrates_updated_at_and_remains_writable(self):
+        # Simulate an owner-private database created before updated_at existed.
+        with self.store._connect() as db:
+            db.execute("ALTER TABLE apex_context_applications DROP COLUMN updated_at")
+
+        migrated = GatewayCheckpointStore(self.db, mission_id="case-A")
+        recovery = ExistingJournal().recover("session", "case-A")
+        key = "case-A:context:new-chat:legacy-snapshot"
+        self.assertTrue(migrated.reserve_context_application(key, recovery))
+        migrated.mark_context_application_uncertain(key)
+        state = migrated.read_context_application(key)
+        self.assertEqual(state["state"], "UNCERTAIN")
+        with migrated._connect() as db:
+            row = db.execute(
+                "SELECT updated_at FROM apex_context_applications WHERE context_key=?",
+                (key,),
+            ).fetchone()
+        self.assertIsNotNone(row["updated_at"])
+
     def test_actual_sqlite_store_survives_new_process_with_authorship_and_corrections(self):
         result = self.invoke()
         self.assertIn("correction", result.text)
