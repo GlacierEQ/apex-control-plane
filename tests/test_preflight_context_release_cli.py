@@ -33,12 +33,16 @@ class PreflightRequiredFactKeyTests(unittest.TestCase):
             "--required-fact-key", "owner.preference",
             "--required-fact-key", "project.cursor",
         ]
+        def prepare(journal, **kwargs):
+            journal.recover("session-one", "mission-one")
+            return {"status": "PREFLIGHT_CONTEXT_APPLIED"}
+
         output = io.StringIO()
         with (
             patch.object(sys, "argv", argv),
             patch.object(cli, "_LiveAuthenticatedJournal", Journal),
             patch.object(cli, "GatewayCheckpointStore", return_value=object()),
-            patch.object(cli, "prepare_context_release", return_value={"status": "PREFLIGHT_CONTEXT_APPLIED"}),
+            patch.object(cli, "prepare_context_release", side_effect=prepare),
             contextlib.redirect_stdout(output),
         ):
             cli.main()
@@ -47,9 +51,10 @@ class PreflightRequiredFactKeyTests(unittest.TestCase):
             captured["required_fact_keys"],
             ("project.cursor", "owner.preference"),
         )
-        journal = cli._ExpectedHeadJournal(Journal(), head)
-        journal.recover("session-one", "mission-one", fact_keys=("project.cursor",))
-        self.assertEqual(captured["forwarded_fact_keys"], ("project.cursor",))
+        self.assertEqual(
+            captured["forwarded_fact_keys"],
+            ("project.cursor", "owner.preference"),
+        )
 
     def test_expected_head_wrapper_rejects_changed_source_after_fact_read(self):
         head = "a" * 64
