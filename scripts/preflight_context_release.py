@@ -26,8 +26,10 @@ class _ExpectedHeadJournal:
         self._journal = journal
         self._expected_source = "spiral-journal:" + expected_head
 
-    def recover(self, chat_session_id: str, expected_mission_id: str):
-        recovery = self._journal.recover(chat_session_id, expected_mission_id)
+    def recover(self, chat_session_id: str, expected_mission_id: str, *, fact_keys=()):
+        recovery = self._journal.recover(
+            chat_session_id, expected_mission_id, fact_keys=fact_keys
+        )
         if recovery.source_ref != self._expected_source:
             raise GatewayDenied("authenticated Spiral head changed before preflight application")
         return recovery
@@ -42,11 +44,18 @@ def main() -> None:
     parser.add_argument("--invocation-id", required=True)
     parser.add_argument("--expected-head", required=True)
     parser.add_argument("--prompt-sha256", required=True)
+    parser.add_argument(
+        "--required-fact-key", action="append", default=[], metavar="KEY",
+        help="authenticated Spiral fact key required for this preflight; repeat to require multiple facts",
+    )
     args = parser.parse_args()
     if not _HEX64.fullmatch(args.expected_head):
         raise ValueError("expected authenticated 64-hex Spiral head")
     if not _HEX64.fullmatch(args.prompt_sha256):
         raise ValueError("expected exact hydrated-prompt SHA-256")
+    if any(not isinstance(key, str) or not key.strip() for key in args.required_fact_key):
+        raise ValueError("required fact keys must be nonempty text")
+    required_fact_keys = tuple(dict.fromkeys(args.required_fact_key))
 
     journal = _LiveAuthenticatedJournal(
         bridge=ROOT / "scripts" / "chatgpt_context_bridge.py",
@@ -54,7 +63,7 @@ def main() -> None:
         spiral_root=args.spiral_root,
         mission_id=args.mission_id,
         session_id=args.session_id,
-        required_fact_keys=(),
+        required_fact_keys=required_fact_keys,
         runner=subprocess.run,
     )
     journal = _ExpectedHeadJournal(journal, args.expected_head)
