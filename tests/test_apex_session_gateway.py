@@ -22,6 +22,17 @@ class ExistingJournal:
         return Recovery(mission_id="case-A", source_ref="original:user:middle", cursor="cursor-7", corrections=("preserve the complete mission scope",), facts=(), material_context_found=True)
 
 
+class StaticJournal:
+    """Fresh-read test adapter for a fixed synthetic source snapshot."""
+    def __init__(self, recovery):
+        self._recovery = recovery
+        self.calls = []
+
+    def recover(self, session, mission):
+        self.calls.append((session, mission))
+        return self._recovery
+
+
 class RecordingKernel:
     """Stub kernel: unused by the local recovery path, kept for call-site shape."""
     pass
@@ -144,12 +155,39 @@ class SessionGatewayTests(unittest.TestCase):
                 self.assertEqual(self.reservations, set())
                 self.assertEqual(self.saved, {})
 
+    def test_cached_recovery_snapshot_and_attribute_are_rejected(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        snapshot = Recovery("case-A", "original:user:middle", "cursor-7",
+                            ("preserve the complete mission scope",), (), True)
+        class CachedAttribute:
+            recovery = snapshot
+        for cached in (snapshot, CachedAttribute()):
+            with self.subTest(cached_type=type(cached).__name__):
+                with self.assertRaisesRegex(GatewayDenied, "live journal.recover"):
+                    execute_with_recovered_context(
+                        journal=cached, chat_session_id="session",
+                        kernel=RecordingKernel(), expected_mission_id="case-A",
+                        apply_context=self.apply,
+                        execute=lambda _: self.fail("cached recovery must never execute"),
+                    )
+        self.assertEqual(self.events, [])
+
+    def test_live_empty_recovery_must_identify_consulted_source(self):
+        from src.apex_session_gateway import execute_with_recovered_context
+        empty = Recovery("new-mission", "", "", (), (), False)
+        with self.assertRaisesRegex(GatewayDenied, "identify the consulted source"):
+            execute_with_recovered_context(
+                journal=StaticJournal(empty), chat_session_id="session",
+                kernel=RecordingKernel(), expected_mission_id="new-mission",
+                apply_context=None, execute=lambda _: self.fail("unattributed empty read"),
+            )
+
     def test_fresh_mission_without_historical_context_does_not_require_application(self):
         from src.apex_session_gateway import execute_with_recovered_context
         fresh = Recovery("new-mission", "", "", (), (), False)
         receipts = []
         result = execute_with_recovered_context(
-            journal=fresh, chat_session_id="new-session", kernel=RecordingKernel(),
+            journal=StaticJournal(fresh), chat_session_id="new-session", kernel=RecordingKernel(),
             expected_mission_id="new-mission", apply_context=None,
             execute=lambda receipt: receipts.append(receipt) or "admitted",
         )
@@ -180,7 +218,7 @@ class SessionGatewayTests(unittest.TestCase):
                            (), (), False)
         with self.assertRaisesRegex(GatewayDenied, "context application callback required"):
             execute_with_recovered_context(
-                journal=resumed, chat_session_id="continued-session",
+                journal=StaticJournal(resumed), chat_session_id="continued-session",
                 kernel=RecordingKernel(), expected_mission_id="case-A",
                 apply_context=None,
                 execute=lambda _: self.fail("cursor-only resumption bypassed application"),
@@ -209,7 +247,7 @@ class SessionGatewayTests(unittest.TestCase):
                               ("preserve the complete mission scope",), (), False)
         with self.assertRaisesRegex(GatewayDenied, "context application callback required"):
             execute_with_recovered_context(
-                journal=mislabeled, chat_session_id="new-session", kernel=RecordingKernel(),
+                journal=StaticJournal(mislabeled), chat_session_id="new-session", kernel=RecordingKernel(),
                 expected_mission_id="case-A", apply_context=None,
                 execute=lambda _: self.fail("executor must not run"),
             )
