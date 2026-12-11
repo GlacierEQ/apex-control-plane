@@ -257,13 +257,33 @@ def main():
                 return
             kernel = create_verified_runtime_kernel()
             applied = bool(recovery.material_context_found)
+            # Bind the complete recovered action context, not just its cursor.
+            # This makes the APEX task instruction causally reflect corrections,
+            # source-qualified facts, objective, and the exact continuation point.
+            recovered_action_context = {
+                "schema": "glaciereq.recovered-action-context.v1",
+                "mission_id": recovery.mission_id,
+                "objective": recovery.objective,
+                "terminal_outcome": recovery.terminal_outcome,
+                "source_ref": recovery.source_ref,
+                "cursor": recovery.cursor,
+                "corrections": list(recovery.corrections),
+                "facts": {
+                    key: dict(value) for key, value in sorted(recovery.facts.items())
+                },
+            }
+            action_context_json = json.dumps(
+                recovered_action_context, sort_keys=True, separators=(",", ":")
+            )
+            apex_instruction = (
+                "Continue the authenticated existing mission using this complete "
+                "source-bound recovery context. Reconcile it with current evidence "
+                "before selecting the next action:\\n" + action_context_json
+            )
             snapshot = resume_authenticated_chat_in_apex(
                 kernel,
                 recovery,
-                task_instruction=(
-                    f"Continue mission {recovery.mission_id} from {recovery.source_ref} "
-                    f"at cursor {recovery.cursor or 'initial'}"
-                ),
+                task_instruction=apex_instruction,
                 target_state=recovery.terminal_outcome,
                 operation_class="chat_context_admission",
                 applied_to_action=applied,
@@ -282,6 +302,7 @@ def main():
                 "facts": recovery.facts,
                 "apex_runtime_id": snapshot.runtime_id,
                 "apex_phase": snapshot.phase,
+                "apex_instruction_sha256": snapshot.instruction_sha256,
                 "apex_receipt_kinds": list(snapshot.receipt_kinds),
                 "recovered_context_applied_to_apex_instruction": applied,
                 "downstream_action_executed": False,
