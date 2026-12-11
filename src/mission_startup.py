@@ -69,13 +69,16 @@ class _LiveAuthenticatedJournal:
         self.required_fact_keys = required_fact_keys
         self.runner = runner
 
-    def recover(self, chat_session_id, expected_mission_id):
+    def recover(self, chat_session_id, expected_mission_id, *, fact_keys=()):
         if chat_session_id != self.session_id or expected_mission_id != self.mission_id:
             raise GatewayDenied("live journal identity differs from owner-bound session")
+        if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, (tuple, list)):
+            raise GatewayDenied("requested fact keys must be a sequence")
+        requested = tuple(dict.fromkeys((*self.required_fact_keys, *fact_keys)))
         return recover_authenticated_mission(
             bridge=self.bridge, store=self.store, spiral_root=self.spiral_root,
             mission_id=self.mission_id, session_id=self.session_id,
-            required_fact_keys=self.required_fact_keys, runner=self.runner)
+            required_fact_keys=requested, runner=self.runner)
 
 
 def run_authenticated_mission(*, bridge, store, spiral_root, mission_id, session_id,
