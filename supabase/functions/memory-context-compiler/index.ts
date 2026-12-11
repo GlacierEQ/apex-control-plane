@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { parseGraphBatchLimits } from "./graph_batch_limits.ts";
 
 const SUPA_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -24,7 +25,7 @@ async function authorized(req:Request){
     const {data,error}=await db.rpc("verify_apex_internal_cron_token",{p_token:t});
     if(!error&&data===true) return true;
   }
-  const bearer=(req.headers.get("authorization")??"").replace(/^Bearer\\s+/i,"").trim();
+  const bearer=(req.headers.get("authorization")??"").replace(/^Bearer\s+/i,"").trim();
   return !!bearer&&safeEqual(bearer,SERVICE_ROLE);
 }
 
@@ -141,6 +142,34 @@ Deno.serve(async(req:Request)=>{
       return new Response(JSON.stringify({error:"organized_batch_rejected",detail:error.message}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     return new Response(JSON.stringify(data),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store","X-GlacierEQ-Memory-Route":"organized-batch-v1"}});
+  }
+
+  // Graph-scoped, metadata-first recovery. This is additive to organized_batch_v1:
+  // it never scans general memory and never crosses graph/source-prefix boundaries.
+  if(body?.mode==="graph_batch"){
+    const graphId=typeof body.graph_id==="string"?body.graph_id.trim():"";
+    const sourcePrefix=typeof body.source_id_prefix==="string"?body.source_id_prefix.trim():"";
+    if(!/^[A-Z0-9][A-Z0-9._:-]{2,127}$/.test(graphId)||sourcePrefix!==graphId+"-"){
+      return new Response(JSON.stringify({error:"invalid_graph_scope"}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    const cursor=typeof body.after_id==="string"&&body.after_id.trim()?body.after_id.trim():null;
+    if(cursor&&!uuidLike(cursor)){
+      return new Response(JSON.stringify({error:"invalid_graph_cursor"}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    const limits=parseGraphBatchLimits(body);
+    if(!limits){
+      return new Response(JSON.stringify({error:"invalid_graph_limits"}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    const {data,error}=await db.rpc("memory_graph_batch_v1",{
+      p_graph_id:graphId,p_source_id_prefix:sourcePrefix,p_after_id:cursor,
+      p_max_records:limits.maxRecords,
+      p_max_bytes:limits.maxBytes,
+      p_include_content:body.include_content===true
+    });
+    if(error){
+      return new Response(JSON.stringify({error:"graph_batch_rejected",detail:error.message}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    return new Response(JSON.stringify(data),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store","X-GlacierEQ-Memory-Route":"graph-batch-v1"}});
   }
 
   const query=typeof body?.query==="string"?body.query.trim():"";

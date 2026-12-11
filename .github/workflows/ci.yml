@@ -15,6 +15,18 @@ jobs:
   proactive-suite:
     name: Proactive suite
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,6 +45,19 @@ jobs:
         run: |
           python -m pip install --upgrade pytest
           PYTHONPATH=src:. python -m pytest -q tests/
+      - name: Set up Deno for graph contract tests
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test strict graph-batch request limits
+        run: deno test supabase/functions/memory-context-compiler/graph_batch_limits_test.ts
+      - name: Run graph-batch SQL contract in disposable PostgreSQL 17
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/fixtures/apex_memories_contract_schema.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261204230000_memory_graph_batch_v1.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/memory_graph_batch_v1.sql
       - name: Restore prior GitHub source observation checkpoint
         id: restore_feedback
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.full_test_suite.outcome == 'success' }}
