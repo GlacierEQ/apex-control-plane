@@ -11,6 +11,7 @@ distributed/remote workers require a shared transactional provider backend.
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 import os
 import sqlite3
 import stat
