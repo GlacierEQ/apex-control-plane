@@ -304,6 +304,7 @@ def run_admitted_session(
     kernel: Any,
     expected_mission_id: str,
     invocation_id: str,
+    fact_keys: Sequence[str] = (),
     apply_context: Callable[[Any], ContextApplication],
     invoke_model: Callable[[AdmissionReceipt], GatewayModelOutput],
     resolve_source: Callable[[str], OriginRecord],
@@ -414,5 +415,5 @@ def run_admitted_session(
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=context_callback,
+        apply_context=context_callback, fact_keys=fact_keys,
     )
