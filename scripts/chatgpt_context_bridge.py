@@ -278,7 +278,7 @@ def main():
             apex_instruction = (
                 "Continue the authenticated existing mission using this complete "
                 "source-bound recovery context. Reconcile it with current evidence "
-                "before selecting the next action:\\n" + action_context_json
+                "before selecting the next action:\n" + action_context_json
             )
             snapshot = resume_authenticated_chat_in_apex(
                 kernel,
