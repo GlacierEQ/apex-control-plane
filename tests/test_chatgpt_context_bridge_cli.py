@@ -176,6 +176,8 @@ class ChatGPTContextBridgeTests(unittest.TestCase):
         self.assertEqual(first["source_ref"], second["source_ref"])
         self.assertEqual(first["apex_phase"], "ready")
         self.assertTrue(first["recovered_context_applied_to_apex_instruction"])
+        self.assertRegex(first["apex_instruction_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(first["apex_instruction_sha256"], second["apex_instruction_sha256"])
         self.assertEqual(first["corrections"], ["Preserve past corrections and source identity"])
         self.assertEqual(first["facts"]["verified_capability"]["value"], "pass")
         self.assertEqual(first["cursor"], "APEX/known-next-operation")
