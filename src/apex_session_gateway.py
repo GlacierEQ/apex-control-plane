@@ -70,21 +70,20 @@ def execute_with_recovered_context(
     requested_facts = tuple(fact_keys)
     if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    if isinstance(journal, Recovery):
-        recovery = journal
-    elif hasattr(journal, "recover"):
-        if requested_facts:
-            try:
-                recovery = journal.recover(chat_session_id, expected_mission_id,
-                                           fact_keys=requested_facts)
-            except TypeError as exc:
-                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
-        else:
-            recovery = journal.recover(chat_session_id, expected_mission_id)
-    elif hasattr(journal, "recovery"):
-        recovery = journal.recovery
+    # A cached Recovery or .recovery attribute cannot prove that the journal
+    # was authenticated and freshly read for this invocation. Require the live
+    # journal callback on every model action; this is the host contract.
+    recover = getattr(journal, "recover", None)
+    if not callable(recover):
+        raise GatewayDenied("live authenticated journal recover callback required")
+    if requested_facts:
+        try:
+            recovery = recover(chat_session_id, expected_mission_id,
+                               fact_keys=requested_facts)
+        except TypeError as exc:
+            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
     else:
-        raise GatewayDenied("journal supplies no recoverable context")
+        recovery = recover(chat_session_id, expected_mission_id)
     if not isinstance(recovery, Recovery):
         raise GatewayDenied("recovered context must be a Recovery")
     recovery = _owned_recovery(recovery)
