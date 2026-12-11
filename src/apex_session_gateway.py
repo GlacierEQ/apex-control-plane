@@ -56,38 +56,34 @@ def execute_with_recovered_context(
     apply_context: Callable[[Any], ContextApplication] | None,
     fact_keys: Sequence[str] = (),
 ) -> Any:
-    """Recover, apply, then execute -- all from host-supplied objects.
+    """Recover live source state on every turn, apply it, then execute.
 
-    The journal supplies recovery through a ``recover(session, mission)``
-    method, a ``recovery`` attribute, or by being a Recovery itself.
-    This replaces the deleted admission module with a local, minimal
-    equivalent; it does not resurrect that module.
+    A cached Recovery object or recovery attribute cannot substitute for a
+    fresh journal read. Even an empty result must identify the consulted
+    source so provenance is explicit.
     """
     # Explicitly requested fact keys must be recovered, not silently dropped.
-    # This bridge accepts already-admitted Recovery snapshots as well as hosts
-    # with a fact-key-aware journal recovery method.
+    # Reused state may supplement this read but cannot skip it.
     if isinstance(fact_keys, (str, bytes)) or not isinstance(fact_keys, Sequence):
         raise GatewayDenied("fact_keys must be a sequence of nonempty strings")
     requested_facts = tuple(fact_keys)
     if any(not isinstance(key, str) or not key.strip() for key in requested_facts):
         raise GatewayDenied("fact_keys must contain nonempty strings")
-    if isinstance(journal, Recovery):
-        recovery = journal
-    elif hasattr(journal, "recover"):
-        if requested_facts:
-            try:
-                recovery = journal.recover(chat_session_id, expected_mission_id,
-                                           fact_keys=requested_facts)
-            except TypeError as exc:
-                raise GatewayDenied("journal cannot recover requested fact_keys") from exc
-        else:
-            recovery = journal.recover(chat_session_id, expected_mission_id)
-    elif hasattr(journal, "recovery"):
-        recovery = journal.recovery
+    recover = getattr(journal, "recover", None)
+    if not callable(recover):
+        raise GatewayDenied("live journal.recover callback required on every turn")
+    if requested_facts:
+        try:
+            recovery = recover(chat_session_id, expected_mission_id,
+                               fact_keys=requested_facts)
+        except TypeError as exc:
+            raise GatewayDenied("journal cannot recover requested fact_keys") from exc
     else:
-        raise GatewayDenied("journal supplies no recoverable context")
+        recovery = recover(chat_session_id, expected_mission_id)
     if not isinstance(recovery, Recovery):
         raise GatewayDenied("recovered context must be a Recovery")
+    if not isinstance(recovery.source_ref, str) or not recovery.source_ref.strip():
+        raise GatewayDenied("context pull must identify the consulted source, including empty results")
     if recovery.mission_id != expected_mission_id:
         raise GatewayDenied("recovered context belongs to a different mission; not the requested mission")
     if requested_facts and not set(requested_facts).issubset(set(recovery.facts)):
@@ -308,12 +304,15 @@ def run_admitted_session(
     kernel: Any,
     expected_mission_id: str,
     invocation_id: str,
+    fact_keys: Sequence[str] = (),
     apply_context: Callable[[Any], ContextApplication],
     invoke_model: Callable[[AdmissionReceipt], GatewayModelOutput],
     resolve_source: Callable[[str], OriginRecord],
     reserve: Callable[[str], bool],
     persist: Callable[[ContinuationEnvelope], Any],
     readback: Callable[[Any], ContinuationEnvelope],
+    context_store: Any = None,
+    reconcile_context_application: Callable[[Recovery, dict[str, Any]], ContextApplication | None] | None = None,
 ) -> GatewayModelOutput:
     """Admit -> reserve -> invoke -> validate -> persist -> independent readback.
 
@@ -377,8 +376,44 @@ def run_admitted_session(
             raise GatewayDenied("continuation readback differs from admitted output")
         return output
 
+    context_callback = apply_context
+    if context_store is None:
+        def require_durable_context(_recovery: Recovery) -> ContextApplication:
+            raise GatewayDenied(
+                "durable context store required for material recovered context"
+            )
+        context_callback = require_durable_context
+    else:
+        method = getattr(context_store, "apply_context_once", None)
+        if not callable(method):
+            raise GatewayDenied("durable context store with apply_context_once required")
+
+        def apply_context_once(recovery: Recovery) -> ContextApplication:
+            snapshot = {
+                "mission_id": recovery.mission_id, "source_ref": recovery.source_ref,
+                "cursor": recovery.cursor, "corrections": list(recovery.corrections),
+                "facts": list(recovery.facts),
+                "material_context_found": recovery.material_context_found,
+            }
+            snapshot_digest = sha256(json.dumps(
+                snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")).hexdigest()[:24]
+            # Context application is idempotent per session and immutable source snapshot.
+            # invocation_id belongs only to the separate model-action reservation.
+            context_key = ":".join((mission, "context", session, snapshot_digest))
+            try:
+                return method(context_key, recovery, apply_context, reconcile_context_application)
+            except GatewayDenied:
+                raise
+            except Exception as exc:
+                raise GatewayDenied(
+                    "context application lacks a verified durable APPLIED receipt; reconcile before retry"
+                ) from exc
+
+        context_callback = apply_context_once
+
     return execute_with_recovered_context(
         journal=journal, chat_session_id=session, kernel=kernel,
         expected_mission_id=mission, execute=after_admission,
-        apply_context=apply_context,
+        apply_context=context_callback, fact_keys=fact_keys,
     )
