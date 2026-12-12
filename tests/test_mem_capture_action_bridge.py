@@ -271,6 +271,46 @@ def test_native_readback_rejects_substring_only_provenance_and_wrong_version():
         })
 
 
+def test_native_readback_rejects_source_label_embedded_in_unrelated_text():
+    item = build_capture(CAPTURE)
+    expected = make_ticktick_task(item)["task"]
+    forged = (
+        f"unrelated note GlacierEQ Mem source {item.source_id}; "
+        f"capture_key={item.idempotency_key}; "
+        f"source_sha256={item.raw_sha256}; source_version={item.source_version};"
+    )
+    with pytest.raises(CaptureRoutingError, match="exact source correlation"):
+        verify_ticktick_readback(
+            item, {**expected, "id": "task-forged-source", "status": 0, "content": forged}
+        )
+
+
+@pytest.mark.parametrize("field_name", [
+    "unrelated_capture_key",
+    "prefix_source_sha256",
+    "other_source_version",
+])
+def test_native_readback_rejects_provenance_values_under_unrelated_field_names(field_name):
+    item = build_capture(CAPTURE)
+    expected = make_ticktick_task(item)["task"]
+    fields = {
+        "unrelated_capture_key": item.idempotency_key,
+        "prefix_source_sha256": item.raw_sha256,
+        "other_source_version": str(item.source_version),
+    }
+    source = f"GlacierEQ Mem source {item.source_id};"
+    forged = (
+        f"{source} {field_name}={fields[field_name]}; "
+        f"source_sha256={item.raw_sha256}; source_version={item.source_version};"
+    )
+    # The required capture_key/source_sha256/source_version names must all
+    # match as independent fields, not as substrings of attacker-chosen names.
+    with pytest.raises(CaptureRoutingError, match="exact source correlation"):
+        verify_ticktick_readback(
+            item, {**expected, "id": "task-forged", "status": 0, "content": forged}
+        )
+
+
 def test_executable_handoff_reuses_provider_task_and_independently_reads_back():
     item = build_capture(CAPTURE)
     task = {**make_ticktick_task(item)["task"], "id": "native-existing", "status": 0}
@@ -401,6 +441,24 @@ def test_native_readback_accepts_prior_exact_provider_source_label_not_loose_val
         })
 
 
+@pytest.mark.parametrize("duplicate_value", ["expected", "conflicting"])
+def test_native_readback_rejects_duplicate_provenance_keys(duplicate_value):
+    item = build_capture(CAPTURE)
+    task = make_ticktick_task(item)["task"]
+    repeated = (
+        f"capture_key={item.idempotency_key};"
+        if duplicate_value == "expected"
+        else "capture_key=attacker-controlled;"
+    )
+    response = {
+        **task,
+        "id": "duplicate-provenance-task",
+        "content": task["content"] + "; " + repeated,
+    }
+    with pytest.raises(CaptureRoutingError, match="duplicate provenance fields"):
+        verify_ticktick_readback(item, response)
+
+
 def test_executable_handoff_understands_real_supabase_nested_rpc_receipt():
     item = build_capture(CAPTURE)
     expected = make_ticktick_task(item)["task"]
@@ -511,3 +569,89 @@ def test_undated_action_reaches_native_owner_when_authorized():
     assert result["owner_status"] == "OWNER_NATIVE_READBACK_VERIFIED"
     assert result["mission_complete"] is False
     assert created and "dueDate" not in created[0]
+
+
+@pytest.mark.parametrize("scheduling_fields", [
+    {"startDate": "2026-10-30T09:00:00-10:00"},
+    {"reminders": [{"time": "2026-10-30T09:00:00-10:00"}]},
+    {"startDate": "2026-10-30", "reminders": [{"id": "reminder-1"}]},
+])
+def test_undated_provider_readback_rejects_hidden_start_dates_and_reminders(scheduling_fields):
+    item = build_capture({**CAPTURE, "raw_text": "Fix the stalled execution handoff."})
+    task = make_ticktick_task(item)["task"]
+    with pytest.raises(CaptureRoutingError, match="start date|reminders"):
+        verify_ticktick_readback(
+            item, {**task, "id": "task-undated", "status": 0, **scheduling_fields}
+        )
+
+
+def test_undated_provider_readback_accepts_absent_or_empty_scheduling_fields():
+    item = build_capture({**CAPTURE, "raw_text": "Fix the stalled execution handoff."})
+    task = make_ticktick_task(item)["task"]
+    for fields in (
+        {},
+        {"startDate": "", "reminders": []},
+        {"startDate": None, "reminders": None},
+    ):
+        proof = verify_ticktick_readback(
+            item, {**task, "id": "task-undated", "status": 0, **fields}
+        )
+        assert proof["due_date"] is None
+        assert proof["due_precision"] is None
+        assert proof["mission_complete"] is False
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Complete version 4.1 of the audit report is available.",
+    "Build 12 was released.",
+    "Fix is required.",
+    "Review of the integration is complete.",
+])
+def test_descriptive_sentences_with_action_verb_prefix_remain_references(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("REFERENCE",)
+    assert item.title is None
+    assert item.due_date is None
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Complete the audit report before release.",
+    "Build the next integration milestone.",
+    "Review the version 4.1 audit report.",
+])
+def test_imperative_action_sentences_remain_executable(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("ACTION", "COMMITMENT")
+    assert item.title == raw_text.rstrip(".")
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Review the report that is available.",
+    "Review the integration which is complete.",
+    "Check the build that was released.",
+])
+def test_imperative_with_relative_status_clause_remains_executable(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("ACTION", "COMMITMENT")
+    assert item.title == raw_text.rstrip(".")
+
+
+@pytest.mark.parametrize("raw_text", [
+    "Review the report which, as noted in the release summary, is available.",
+    "Check the build that, according to the changelog, was released.",
+    "Verify the package who, as the maintainer confirmed, is approved.",
+])
+def test_imperative_relative_status_clause_with_parenthetical_remains_executable(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("ACTION", "COMMITMENT")
+    assert item.title == raw_text.rstrip(".")
+
+@pytest.mark.parametrize("raw_text", [
+    "Build 12 that, according to the release notes, was released.",
+    "Complete version 4.1 that, as the changelog confirms, is available.",
+])
+def test_descriptive_artifact_titles_with_relative_status_clause_remain_references(raw_text):
+    item = build_capture({**CAPTURE, "raw_text": raw_text})
+    assert item.categories == ("REFERENCE",)
+    assert item.title is None
+    assert item.due_date is None
