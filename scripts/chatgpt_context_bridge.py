@@ -94,11 +94,29 @@ def replace_anchor(path, content):
     fd, name = tempfile.mkstemp(prefix=".anchor-", dir=str(path.parent))
     try:
         os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "wb") as h:
+        try:
+            handle = os.fdopen(fd, "wb")
+        except Exception:
+            # fdopen takes ownership only when it succeeds. On failure the
+            # descriptor and temporary file are still ours to clean up.
+            os.close(fd)
+            fd = -1
+            raise
+        fd = -1
+        with handle as h:
             h.write(json_bytes(content))
             h.flush()
             os.fsync(h.fileno())
         os.replace(name, path)
+        # The file contents are durable before rename, but the directory entry
+        # is not crash-durable until the containing directory is fsynced too.
+        # If this fails, fail closed: a later reconcile/readback determines
+        # which authenticated head actually survived the interruption.
+        dir_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     finally:
         if os.path.exists(name):
             os.unlink(name)
